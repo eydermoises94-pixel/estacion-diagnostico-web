@@ -1,0 +1,17 @@
+{
+  "name": "estacion-diagnostico",
+  "version": "1.0.0",
+  "description": "Guía del taller de diagnóstico de equipos con Raspberry Pi para el Institut Pedralbes",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "motion": "^15.0.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.187.0"
+  }
+}

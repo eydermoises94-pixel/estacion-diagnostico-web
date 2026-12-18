@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "titulo": "Estación de Diagnóstico",
+    "claim": "El taller que diagnostica por red",
+    "bajada": "Los PC con avería del centro arrancan por red desde una Raspberry Pi, se examinan a sí mismos y vuelven al aula. Esta guía explica cómo funciona el flujo, qué lleva instalada la Pi y qué hacer si algo falla.",
+    "centro": "Institut Pedralbes · Barcelona",
+    "curso": "Operacions auxiliars de muntatge i manteniment de sistemes microinformàtics",
+    "fecha": "diciembre de 2026"
+  },
+  "nav": [
+    {"id": "taller", "txt": "El taller"},
+    {"id": "flujo", "txt": "Cómo funciona"},
+    {"id": "simular", "txt": "Pruébalo"},
+    {"id": "pruebas", "txt": "Las pruebas"},
+    {"id": "pi", "txt": "La Pi"},
+    {"id": "material", "txt": "Material"},
+    {"id": "fallos", "txt": "Si falla"}
+  ],
+  "piezas": [
+    {"id": "paciente", "icono": "🖥️", "titulo": "PC «paciente»", "sub": "El equipo con avería", "detalle": "Cualquier equipo del centro con problema: torre que no arranca, portátil lento, disco que hace ruido. No necesita tener nada instalado: se diagnostica desde fuera de sí mismo, arrancando por red."},
+    {"id": "red", "icono": "🌐", "titulo": "Cable de red", "sub": "La línea que entrega todo", "detalle": "El paciente se conecta al switch del aula con un cable. La red es la que le entrega el sistema de diagnóstico: ni pendrives que copiar ni copias que mantener. Solo funciona si la Pi está enchufada al mismo switch."},
+    {"id": "pi", "icono": "🍓", "titulo": "Raspberry Pi", "sub": "El servidor del taller", "detalle": "Siempre encendida, enchufada al switch. Le presta al paciente un sistema limpio por PXE (DHCP → TFTP → NFS), lleva el cuaderno del taller, el inventario de equipos y la caché de software. Es la estación completa."},
+    {"id": "informe", "icono": "📋", "titulo": "Informe", "sub": "Qué falla y qué hacer", "detalle": "Ficha por equipo: qué pruebas se corrieron, qué falla, qué pieza pedir. El equipo sano vuelve al aula; el que no, entra a la mesa de montaje para el despiece."}
+  ],
+  "flujo": {
+    "titulo": "El recorrido de un PC con avería",
+    "pasos": [
+      {"n": 1, "titulo": "Se enchufa al switch", "txt": "El PC apagado se conecta con cable de red al switch del aula, donde ya está la Pi. El cable es todo lo que hace falta: las herramientas llegan por ahí."},
+      {"n": 2, "titulo": "Enciende y elige red", "txt": "Se enciende pulsando F8 o F12 (menú de arranque) y se elige «Network/PXE» en vez del disco. Casi cualquier PC tiene esa opción en la BIOS; si no la tiene, existe plan B (abajo)."},
+      {"n": 3, "titulo": "La Pi le presta un sistema", "txt": "La Pi responde por DHCP (modo proxy, solo en la red del taller), le entrega el arranque por TFTP y monta el sistema por NFS. El paciente ejecuta SystemRescue desde la red: su disco ni se toca."},
+      {"n": 4, "titulo": "Se corren las pruebas", "txt": "Con el sistema de la red corriendo, se pasan las pruebas: RAM (MemTest86+), disco (SMART), CPU y temperatura. Cada resultado se anota en el cuaderno del taller, la web de la Pi."},
+      {"n": 5, "titulo": "Informe y decisión", "txt": "El cuaderno genera la ficha: qué falla, qué pieza pedir, quién lo revisa. Se apaga el paciente, se desenchufa del switch. En 20-40 minutos el caso está cerrado."}
+    ],
+    "planb_titulo": "Plan B — USB, solo para el PC sin arranque por red",
+    "planb_txt": "Si un PC tiene una BIOS sin opción de red, en la propia Pi se graba un pendrive con SystemRescue (se enchufa el pendrive a la Pi y se copia la ISO, igual que se graba una microSD) y ese paciente arranca desde USB. Es el caso excepcional, no el día a día: por eso el flujo principal es el cable de red."
+  },
+  "programas": {
+    "titulo": "Qué lleva instalada la Pi",
+    "intro": "La Pi del taller es un servidor con varios servicios, todos sobre Raspberry Pi OS Lite (sin escritorio, se administra por SSH). Esto es exactamente lo que se instala y para qué está cada cosa:",
+    "base": {"nombre": "Raspberry Pi OS Lite + SSH", "comando": "se activa SSH desde Raspberry Pi Imager al grabar la microSD", "para": "La Pi no lleva ni teclado ni pantalla: todo se administra desde el PC del aula por SSH. Solo hay que marcar SSH y una IP fija al grabar la microSD."},
+    "items": [
+      {"nombre": "dnsmasq", "comando": "sudo apt install dnsmasq", "para": "DHCP proxy + PXE. Es el que contesta a los PC que piden «dame un sistema» en el arranque y les señala la Pi. Modo proxy: no pisa al DHCP real del centro, solo añade la información de arranque."},
+      {"nombre": "tftpd-hpa", "comando": "sudo apt install tftpd-hpa", "para": "Servidor TFTP: por aquí viajan los primeros ficheros de arranque, el firmware que el PC descarga antes de poder cargar nada más."},
+      {"nombre": "nfs-kernel-server", "comando": "sudo apt install nfs-kernel-server", "para": "Servidor NFS: sirve el sistema completo (SystemRescue descomprimido) por red, para que el paciente trabaje como con un disco limpio prestado."},
+      {"nombre": "SystemRescue", "comando": "ISO de systemrescue.org, descomprimida en /srv/nfs/systemrescue", "para": "Las herramientas de diagnóstico reales: MemTest86+, smartctl, montaje de discos… Corren en el paciente, no en la Pi, y no se instala nada en nadie."},
+      {"nombre": "Cuaderno del taller (Flask)", "comando": "sudo apt install python3-flask", "para": "La web donde cada alumno abre ficha del paciente, apunta resultados y cierra el caso. Corre en la Pi; los PCs del aula la abren en el navegador por la IP de la Pi."},
+      {"nombre": "Inventario de equipos", "comando": "misma Flask, ruta /inventario", "para": "Cada PC del centro con su ficha: modelo, ubicación, historial de averías y piezas cambiadas. El historial se lee ahí, no en la cabeza de nadie."},
+      {"nombre": "apt-cacher-ng", "comando": "sudo apt install apt-cacher-ng", "para": "Repositorio local de software: cuando la clase instala programas, la Pi guarda una copia en caché. La segunda instalación es instantánea y no depende de que el centro tenga buena salida a internet."}
+    ]
+  },
+  "pacientes": [
+    {"id": "torre", "nombre": "Torre del aula", "sintoma": "Va lenta y a veces se apaga sola", "tag": "clásico",
+     "res": {"ram": "OK — sin errores", "disk": "MAL — 37 sectores reasignados, 12 pendientes (SMART: PRE-FAIL)", "cpu": "OK — estable a plena carga", "boot": "OK — detecta el sistema"},
+     "veredicto": "CAMBIAR DISCO", "accion": "Pedir un SSD SATA de 240-480 GB, clonar el sistema y devolver la torre al aula."},
+    {"id": "portatil", "nombre": "Portátil del profesor", "sintoma": "Tarda 5 minutos en abrir el correo", "tag": "queja frecuente",
+     "res": {"ram": "MAL — 14 errores en el test 7 (Block Moving)", "disk": "OK — SMART limpio, 96% de vida", "cpu": "OK — sin throttling térmico", "boot": "OK — detecta el sistema"},
+     "veredicto": "CAMBIAR MÓDULO RAM", "accion": "Probar cada módulo por separado para aislar el defectuoso y sustituirlo (DDR4 de segunda mano: poco coste)."},
+    {"id": "noarranca", "nombre": "PC que no arranca", "sintoma": "Se enciende y la pantalla va en negro", "tag": "difícil sin taller",
+     "res": {"ram": "OK — sin errores", "disk": "OK — SMART limpio; los DATOS están intactos", "cpu": "OK — arranca el sistema de red sin problema", "boot": "MAL — no encuentra sistema: gestor de arranque dañado"},
+     "veredicto": "REPARAR ARRANQUE", "accion": "Restaurar el gestor de arranque desde el sistema de red (boot-repair). Los datos del usuario se conservan."}
+  ],
+  "simulador": {
+    "boot": [
+      "$ reiniciando el paciente… (enchufado al switch del aula, sin pendrive)",
+      "F12 → menú de arranque → Network: «PXE del taller»",
+      "DHCP de la Pi contesta · TFTP le entrega el arranque · NFS monta el sistema",
+      "[ OK ] cargando SystemRescue desde la Pi (el disco del paciente no se usa)",
+      "[ OK ] cargando MemTest86+…",
+      "[ OK ] cargando smartctl y stress-ng…",
+      "Listo. El paciente se está examinando a sí mismo desde la red."
+    ],
+    "tests": {
+      "ram": {"nombre": "Memoria RAM", "icono": "🧠", "lineas": ["$ memtest — 4 pasadas, patrón completo…", "[Test 1] Address test… OK", "[Test 7] Block moving, cache…", "Resultado: {RESULTADO}"]},
+      "disk": {"nombre": "Disco (SMART)", "icono": "💾", "lineas": ["$ smartctl -a /dev/sda…", "Vida útil del disco…", "Sectores reasignados y pendientes…", "Resultado: {RESULTADO}"]},
+      "cpu": {"nombre": "CPU y temperatura", "icono": "🔥", "lineas": ["$ stress-ng — CPU al 100% durante 60 s…", "Temperatura máxima…", "Frecuencia estable (sin throttling)…", "Resultado: {RESULTADO}"]},
+      "boot": {"nombre": "Arranque", "icono": "⚙️", "lineas": ["$ inspeccionando el gestor de arranque…", "GPT / EFI: …", "Cargador de arranque del sistema:", "Resultado: {RESULTADO}"]}
+    }
+  },
+  "pruebas": [
+    {"id": "ram", "icono": "🧠", "titulo": "Memoria RAM", "herramienta": "MemTest86+", "que": "Escribe patrones por toda la RAM y los relee. Si un módulo falla, los datos se corrompen al pasar y salen errores.", "lee": "Verde: «sin errores» tras varias pasadas. Rojo: número de errores y en qué test falló.", "si_falla": "Un módulo dañado o mal asentado. Se prueba cada módulo por separado para aislar el defectuoso."},
+    {"id": "disk", "icono": "💾", "titulo": "Disco (SMART)", "herramienta": "smartctl", "que": "Lee los contadores de salud que el propio disco lleva registrando: sectores reasignados, pendientes, temperatura, vida útil.", "lee": "Verde: vida alta y sin sectores malos. Rojo: «PRE-FAIL» con sectores reasignados o pendientes.", "si_falla": "El disco está muriendo: pedir sustitución y clonar antes de que dé tiempo a perder datos."},
+    {"id": "cpu", "icono": "🔥", "titulo": "CPU y temperatura", "herramienta": "stress-ng", "que": "Pone la CPU al 100% y vigila frecuencia y temperatura: si se frena (throttling), hay calor o ventilador sucio.", "lee": "Verde: estable a plena carga. Rojo: se apaga, se cuelga o la frecuencia cae en picado.", "si_falla": "Pasta térmica vieja, ventilador sucio o fuente justa. Limpieza y pasta térmica arreglan la mayoría."},
+    {"id": "boot", "icono": "⚙️", "titulo": "Arranque", "herramienta": "SystemRescue + boot tools", "que": "Comprueba si el disco tiene datos y si el gestor de arranque del sistema está entero.", "lee": "Verde: detecta el sistema. Rojo: «no encuentra sistema» con el disco y los datos bien.", "si_falla": "Gestor de arranque dañado: se restaura desde el propio sistema de red y los datos del usuario se conservan."}
+  ],
+  "herramientas": [
+    {"nombre": "SystemRescue", "tipo": "sistema por PXE, libre", "url": "https://www.system-rescue.org/", "que": "La llave suiza: el sistema que la Pi entrega por red al paciente y que trae todas las herramientas dentro. El mismo fichero ISO sirve para el plan B por USB."},
+    {"nombre": "MemTest86+", "tipo": "incluido en SystemRescue", "url": "", "que": "Test de memoria RAM por patrones. Estándar del sector desde hace 20 años."},
+    {"nombre": "smartctl", "tipo": "incluido (smartmontools)", "url": "", "que": "Lee la salud del disco (SMART): sectores reasignados, temperatura, vida útil."},
+    {"nombre": "GParted + TestDisk", "tipo": "incluidos", "url": "", "que": "Ver el particionado y recuperar tablas de partición perdidas sin formatear."},
+    {"nombre": "stress-ng", "tipo": "incluido", "url": "", "que": "Prueba de carga de CPU: detecta cuelgues por calor o alimentación."}
+  ],
+  "material": [
+    {"item": "Raspberry Pi 5 (8 GB)", "precio": "~70 €", "nota": "El servidor: PXE + cuaderno + inventario + caché de software. Sobra una de 2 GB si solo fuera de arranque, pero los 8 GB dan margen para los servicios."},
+    {"item": "Fuente oficial + microSD", "precio": "~25 €", "nota": "La microSD lleva Raspberry Pi OS Lite. La fuente oficial no es opcional para algo encendido 24/7."},
+    {"item": "SSD USB de 128 GB", "precio": "~12 €", "nota": "El sistema descomprimido de SystemRescue y el cuaderno. Más fiable que la microSD para NFS."},
+    {"item": "Switch pequeño + cable de red", "precio": "~15 €", "nota": "La red del taller: Pi + paciente, aislada del DHCP del centro. También puede servir un switch que ya tenga el centro."},
+    {"item": "Pendrive (1 ud.)", "precio": "~5 €", "nota": "Solo para el plan B: un PC sin arranque por red. Se graba en la propia Pi cuando hace falta."},
+    {"item": "Monitor y teclado para la Pi", "precio": "0 €", "nota": "No hacen falta: se administra por SSH desde cualquier PC del aula."},
+    {"item": "Los PC del centro", "precio": "0 €", "nota": "El material de prácticas son los equipos con avería del propio centro: no se compra ninguno."}
+  ],
+  "fallos": [
+    {"p": "¿Esto puede romper el PC averiado?", "r": "No por diseño: el diagnóstico entero corre desde fuera de su disco (el sistema llega por red), así que sus datos y su sistema quedan intactos mientras se miden. Las únicas escrituras son las que el alumno decide en la mesa de reparación, nunca durante el diagnóstico."},
+    {"p": "¿Y la red del centro?", "r": "No se toca. La Pi no puede meter otro servidor DHCP en la red general: usa dnsmasq en modo proxy sobre el switch del aula, o un switch pequeño aparte solo para el taller. Es la única condición técnica real del proyecto."},
+    {"p": "¿Y por qué una Pi y no un PC viejo?", "r": "Para un solo servicio, un PC viejo vale y se puede usar. La Pi aporta: 5 W encendida 24/7 sin ser «el PC de nadie», siempre lista, y el paquete completo (PXE + cuaderno + inventario + caché) en una caja del tamaño de un mazo de cartas."},
+    {"p": "Un PC no tiene arranque por red", "r": "Plan B: se graba un pendrive con SystemRescue en la propia Pi y ese paciente arranca por USB. Es el caso excepcional."},
+    {"p": "Un PC no arranca ni por red ni por USB", "r": "No es problema de software: es hardware básico (fuente, RAM, placa) y pasa a la mesa de montaje. El despiece también es práctica del curso."},
+    {"p": "¿Qué pasa si algo sale mal en medio de una sesión?", "r": "Cada paso tiene su «si no sale»: el paciente no arranca por red → mirar el menú F12 y el switch; SystemRescue no llega → revisar dnsmasq/TFTP en la Pi; errores de RAM extraños → resentar los módulos y repetir. El cuaderno guarda qué falló y cómo se resolvió, así que el taller mejora cada trimestre."}
+  ],
+  "aviso": "El plan está contrastado con la documentación oficial de cada herramienta; la estación todavía no se ha montado en el centro. Precios orientativos de diciembre de 2026, sin envío."
+}
