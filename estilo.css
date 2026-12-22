@@ -493,3 +493,51 @@ code{font:500 .86em/1.6 var(--mono);background:rgba(20,54,59,.08);padding:2px 7p
   .oscura,.noche,.pie{background:#fff;color:#000}
   .oscura a,.noche a{color:#000}
 }
+
+/* ── arreglo visual (móvil primero): movimiento, barra, tarjetas, lectura ── */
+body{font-size:19.5px;line-height:1.7;font-weight:450}
+.sm{font-size:18px;line-height:1.65}
+.rot{font-size:13.5px}
+.claim{font-size:14px;font-weight:600}
+.sobre{font-size:13.5px}
+.cifras span{font-size:14px;font-weight:600}
+.toca{font-size:13.5px;font-weight:600}
+.num-parte{font-size:13.5px}
+.ptxt{font-size:19.5px;line-height:1.65;font-weight:500}
+.etapa-txt{font-size:16.5px;line-height:1.6}
+.propuesta{font-size:14.5px;font-weight:600;gap:10px}
+.propuesta li{background:rgba(246,241,230,.94);border:1px solid var(--borde);border-radius:99px;padding:7px 14px;box-shadow:var(--sombra-suave)}
+/* barra: siempre legible, sin translucidez que mezcle textos */
+.barra{background:rgba(246,241,230,.96);backdrop-filter:blur(10px) saturate(1.2);box-shadow:0 10px 30px -22px rgba(14,37,41,.55)}
+.barra.en-portada{background:rgba(219,229,223,.92);border-bottom-color:rgba(20,54,59,.12);backdrop-filter:blur(10px) saturate(1.2)}
+.marca{flex:1 1 auto;min-width:0}
+.marca .tt{overflow:hidden;text-overflow:ellipsis}
+.idiomas{flex:none;margin-left:0;background:#fffdf8;box-shadow:var(--sombra-suave)}
+.idiomas button{padding:7px 13px;font-size:13.5px;font-weight:700;opacity:.75;min-height:34px}
+/* titular vivo también sin ratón: onda continua de ancho/peso por letra */
+.lt{animation:sube .95s cubic-bezier(.2,.7,.2,1) both,onda 3.6s ease-in-out infinite alternate;animation-delay:calc(var(--i) * 24ms),calc(1s + var(--i) * 90ms)}
+@keyframes onda{from{font-variation-settings:"wdth" 100,"wght" 760}to{font-variation-settings:"wdth" 118,"wght" 860}}
+/* tarjetas de capítulo: sólidas, con más presencia */
+.pz{background:rgba(247,243,233,.96);backdrop-filter:none;border-color:rgba(20,54,59,.22)}
+.cap-num{color:rgba(20,54,59,.13)}
+@media(max-width:900px){
+  body{font-size:18.5px}
+  .barra{gap:10px;padding-inline:14px}
+  .marca{height:52px;font-size:16px}
+  .enlaces{order:3}
+  .enlaces a{font-size:15px;font-weight:700;min-height:42px;padding:0 13px}
+  .cap{min-height:88svh;padding:118px 18px 34px}
+  .cap0{min-height:100svh;padding-top:118px}
+  .parte{min-height:74svh;padding-top:70px;padding-bottom:26px;justify-content:flex-end}
+  .pz{padding:26px 22px 24px}
+  .pz h2{font-size:clamp(34px,9vw,50px)}
+  .ptxt{font-size:18.5px}
+  .seccion{padding-block:56px}
+  .propuesta li{flex:1 1 100%}
+}
+@media(max-width:700px){
+  .etapa-txt{font-size:16.5px}
+  .cifras b{font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){.lt{animation:none}}
+@media print{.pz{background:#fff;box-shadow:none}.propuesta li{box-shadow:none}}

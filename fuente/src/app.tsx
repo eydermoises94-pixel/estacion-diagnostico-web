@@ -3,7 +3,7 @@
 // el scroll y piezas interactivas, etapas illustrated, simulador tipo terminal,
 // fichas de pruebas, la Pi por dentro, material y preguntas frecuentes.
 import React, { useState, useEffect, useRef, useReducer, lazy, Suspense } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { motion, AnimatePresence, MotionConfig, useScroll, useSpring } from 'motion/react';
 import datosEs from './data.json';
 import datosCa from './data.ca.json';
@@ -861,5 +861,5 @@ export function App() {
 // Montaje solo en navegador: en build, build.mjs prerenderiza <App/> a HTML.
 if (typeof document !== 'undefined') {
   const raiz = document.getElementById('root');
-  if (raiz) createRoot(raiz).render(<App />);
+  if (raiz) { if (raiz.hasChildNodes()) hydrateRoot(raiz, <App />); else createRoot(raiz).render(<App />); }
 }
