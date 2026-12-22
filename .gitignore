@@ -1,2 +1,4 @@
 fuente/node_modules/
 *.bak-*
+dist/
+.ssr-tmp.*

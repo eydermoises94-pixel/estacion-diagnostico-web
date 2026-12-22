@@ -2,24 +2,30 @@
 // Identidad salvia/petróleo/coral: portada con placa isométrica que se desmonta con
 // el scroll y piezas interactivas, etapas illustrated, simulador tipo terminal,
 // fichas de pruebas, la Pi por dentro, material y preguntas frecuentes.
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useReducer, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, AnimatePresence, MotionConfig, useScroll, useSpring } from 'motion/react';
-import datos from './data.json';
+import datosEs from './data.json';
+import datosCa from './data.ca.json';
+import { TEXTOS, type Textos } from './i18n';
+import type { Datos, Idioma, IdPrueba } from './tipos';
+import { estadoInicial, transicion, puedeGenerarInforme, resumenInforme } from './simulador-logica';
+
+const DATOS: Record<Idioma, Datos> = { es: datosEs as Datos, ca: datosCa as Datos };
 
 /* ── escena isométrica en diferido ── */
-const EscenaEstacion = lazy(() => import('./escena.jsx'));
+const EscenaEstacion = lazy(() => import('./escena'));
 
 const calma = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
-const lee = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
-const guarda = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-const irA = id => e => { if (e) e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth' }); };
+const lee = (k: string, d: any): any => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v ?? d; } catch { return d; } };
+const guarda = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const irA = (id: string) => (e?: React.MouseEvent) => { if (e) e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth' }); };
 const FONDO = ['#dbe5df', '#cfe0d9', '#d6e3d3', '#cdded9', '#dbe5df'];
 
 /* ── iconos SVG dibujados a mano (trazo, sin emojis) ── */
-function Icon({ nombre, titulo }) {
-  const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' };
-  const dibujo = {
+function Icon({ nombre, titulo }: { nombre: string; titulo?: string }) {
+  const p = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+  const dibujo: Record<string, React.ReactNode> = {
     paciente: <><rect x="3" y="4" width="18" height="13" rx="1.5" {...p} /><path d="M8.5 20h7M12 17v3" {...p} /><path d="M7 8.5h4M7 12h7" {...p} /></>,
     red: <><circle cx="12" cy="5" r="2.2" {...p} /><circle cx="5" cy="18" r="2.2" {...p} /><circle cx="19" cy="18" r="2.2" {...p} /><path d="M12 7.2v5.3M12 12.5 6.2 16.3M12 12.5l5.8 3.8" {...p} /></>,
     pi: <><rect x="3.5" y="3.5" width="17" height="17" rx="2" {...p} /><rect x="8" y="8" width="8" height="8" rx="1" {...p} /><path d="M6 3.5V2M10 3.5V2M14 3.5V2M18 3.5V2M6 20.5V22M10 20.5V22M14 20.5V22M18 20.5V22" {...p} /></>,
@@ -43,19 +49,19 @@ function Icon({ nombre, titulo }) {
 }
 
 /* ── titular vivo: las letras ensanchan al pasar el puntero (eje wdth de Archivo) ── */
-function TitularVivo({ a, b }) {
-  const ref = useRef(null);
+function TitularVivo({ a, b }: { a: string; b: string }) {
+  const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (calma() || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
-    const letras = [...ref.current.querySelectorAll('.lt')];
+    if (!ref.current || calma() || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    const letras = [...ref.current.querySelectorAll<HTMLElement>('.lt')];
     const puntero = { x: -999, y: -999 };
-    const mover = e => { puntero.x = e.clientX; puntero.y = e.clientY; };
+    const mover = (e: PointerEvent) => { puntero.x = e.clientX; puntero.y = e.clientY; };
     const salir = () => { puntero.x = -999; puntero.y = -999; };
     addEventListener('pointermove', mover, { passive: true });
     document.addEventListener('pointerleave', salir);
     let raf = 0, vivo = true;
     const io = new IntersectionObserver(([e]) => { vivo = e.isIntersecting; }, { threshold: 0.05 });
-    io.observe(ref.current);
+    io.observe(ref.current as Element);
     const vals = letras.map(() => 100);
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -80,7 +86,7 @@ function TitularVivo({ a, b }) {
       {[a, b].map((palabra, k) => (
         <span key={k} className={'linea l' + k} aria-hidden="true">
           {[...palabra].map((ch, i) => (
-            <span key={i} className="lt" style={{ '--i': i + k * 6 }}>{ch}</span>
+            <span key={i} className="lt" style={{ '--i': i + k * 6 } as React.CSSProperties}>{ch}</span>
           ))}
         </span>
       ))}
@@ -89,9 +95,8 @@ function TitularVivo({ a, b }) {
 }
 
 /* ── barra superior fija: se vuelve sólida al salir de la portada ── */
-const ENLACES = [{ id: 'inicio', txt: 'El taller' }, ...datos.nav.filter(n => n.id !== 'taller')];
-
-function Nav() {
+function Nav({ datos, t, idioma, setIdioma }: { datos: Datos; t: Textos; idioma: Idioma; setIdioma: (i: Idioma) => void }) {
+  const ENLACES = [{ id: 'inicio', txt: datos.nav[0].txt }, ...datos.nav.filter(n => n.id !== 'taller')];
   const [activo, setActivo] = useState('inicio');
   const [arriba, setArriba] = useState(true);
   const { scrollYProgress } = useScroll();
@@ -103,7 +108,7 @@ function Nav() {
     }, { rootMargin: '-45% 0px -50% 0px' });
     ENLACES.forEach(({ id }) => { const el = document.getElementById(id); if (el) obs.observe(el); });
     return () => obs.disconnect();
-  }, []);
+  }, [idioma]);
 
   useEffect(() => {
     const f = () => setArriba(scrollY < 40);
@@ -119,28 +124,29 @@ function Nav() {
         <span className="logo" aria-hidden="true">
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" strokeWidth="1.8" /><rect x="8" y="8" width="8" height="8" rx="2" fill="currentColor" /><path d="M7 3V1.6M12 3V1.6M17 3V1.6M7 22.4V21M12 22.4V21M17 22.4V21" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
         </span>
-        <span className="tt">Estación de Diagnóstico</span>
+        <span className="tt">{datos.meta.titulo}</span>
       </a>
-      <nav className="enlaces" aria-label="Secciones de la guía">
+      <nav className="enlaces" aria-label={t.secciones}>
         {ENLACES.map(({ id, txt }) => (
           <a key={id} href={'#' + id} onClick={irA(id)} className={activo === id ? 'on' : ''} aria-current={activo === id ? 'true' : undefined}>{txt}</a>
         ))}
       </nav>
+      <div className="idiomas" role="group" aria-label={t.idioma}>
+        {(['es', 'ca'] as Idioma[]).map(i => (
+          <button key={i} onClick={() => setIdioma(i)} className={idioma === i ? 'on' : ''}
+            aria-pressed={idioma === i} lang={i}>{i.toUpperCase()}</button>
+        ))}
+      </div>
     </header>
   );
 }
 
 /* ── portada: escena sticky + capítulos de las 4 piezas ── */
-const USA = {
-  paciente: ['pruebas', 'Ver las pruebas'],
-  red: ['flujo', 'Cómo funciona'],
-  pi: ['pi', 'La Pi por dentro'],
-  informe: ['simular', 'Pruébalo tú'],
-};
+const USA: Record<string, string> = { paciente: 'pruebas', red: 'flujo', pi: 'pi', informe: 'simular' };
 
-function Portada({ m, piezas, cifras }) {
+function Portada({ m, piezas, cifras, t }: { m: Datos['meta']; piezas: Datos['piezas']; cifras: { v: string; k: string }[]; t: Textos }) {
   const [paso, setPaso] = useState(0);
-  const sec = useRef([]);
+  const sec = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
     const f = () => {
@@ -159,55 +165,58 @@ function Portada({ m, piezas, cifras }) {
       <motion.div className="lienzo-fondo" animate={{ backgroundColor: FONDO[paso] }} initial={false} transition={{ duration: 0.8 }} aria-hidden="true" />
       <Suspense fallback={null}><EscenaEstacion /></Suspense>
 
-      <div className="cap cap0" ref={x => (sec.current[0] = x)}>
-        <p className="sobre"><span className="punto" aria-hidden="true" />{m.centro} · taller de diagnóstico</p>
-        <TitularVivo a="Estación" b="Diagnóstico" />
+      <div className="cap cap0" ref={x => { sec.current[0] = x; }}>
+        <p className="sobre"><span className="punto" aria-hidden="true" />{m.centro} · {t.taller}</p>
+        <TitularVivo a={t.tituloA} b={t.tituloB} />
         <p className="claim">{m.claim}</p>
         <div className="baj">
           <p className="entrada">{m.bajada}</p>
           <div className="bot">
-            <a className="btn" href="#flujo" onClick={irA('flujo')}>Ver cómo funciona<Icon nombre="flecha" /></a>
-            <a className="btn b2" href="#simular" onClick={irA('simular')}>Probar el taller</a>
+            <a className="btn" href="#flujo" onClick={irA('flujo')}>{t.verComo}<Icon nombre="flecha" /></a>
+            <a className="btn b2" href="#simular" onClick={irA('simular')}>{t.probarTaller}</a>
           </div>
-          <ul className="cifras" aria-label="La estación en cifras">
+          <ul className="cifras" aria-label={t.cifrasAria}>
             {cifras.map(c => <li key={c.k}><b>{c.v}</b><span>{c.k}</span></li>)}
           </ul>
         </div>
-        <p className="toca"><span aria-hidden="true">✦</span> Pasa el puntero (o toca) la placa: cada pieza dice su nombre</p>
+        <ul className="propuesta">
+          {t.propuesta.map(x => <li key={x}><span aria-hidden="true">✓</span>{x}</li>)}
+        </ul>
+        <p className="toca"><span aria-hidden="true">✦</span> {t.toca}</p>
       </div>
 
       {piezas.map((p, i) => (
-        <div className="cap parte" key={p.id} ref={x => (sec.current[i + 1] = x)}>
+        <div className="cap parte" key={p.id} ref={x => { sec.current[i + 1] = x; }}>
           <div className="pz">
             <span className="cap-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
             <p className="num-parte">{p.sub}</p>
             <h2>{p.titulo}</h2>
             <p className="ptxt">{p.detalle}</p>
-            <a className="enlace" href={'#' + USA[p.id][0]} onClick={irA(USA[p.id][0])}>
-              <span className="emo" aria-hidden="true"><Icon nombre={p.id} /></span>{USA[p.id][1]}<Icon nombre="flecha" />
+            <a className="enlace" href={'#' + USA[p.id]} onClick={irA(USA[p.id])}>
+              <span className="emo" aria-hidden="true"><Icon nombre={p.id} /></span>{t.usa[p.id as keyof typeof t.usa]}<Icon nombre="flecha" />
             </a>
           </div>
         </div>
       ))}
 
-      <nav className="rail" aria-label="Capítulos de la portada">
+      <nav className="rail" aria-label={t.capitulos}>
         <div className="rail-in">
-          {['Portada', ...piezas.map(p => p.sub)].map((t, i) => (
+          {[t.portada, ...piezas.map(p => p.sub)].map((cap, i) => (
             <button key={i} onClick={() => sec.current[i]?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth' })}
-              className={paso === i ? 'on' : ''} aria-label={`Ir a: ${t}`} aria-current={paso === i ? 'true' : undefined}>
-              <i aria-hidden="true" /><span>{t}</span>
+              className={paso === i ? 'on' : ''} aria-label={`${t.irA}: ${cap}`} aria-current={paso === i ? 'true' : undefined}>
+              <i aria-hidden="true" /><span>{cap}</span>
             </button>
           ))}
         </div>
       </nav>
 
-      <p className="pista-abajo" aria-hidden="true"><span>Desliza</span><i /></p>
+      <p className="pista-abajo" aria-hidden="true"><span>{t.desliza}</span><i /></p>
     </section>
   );
 }
 
 /* ── cinta de servicios: separa la portada del resto ── */
-function Cinta({ items }) {
+function Cinta({ items }: { items: string[] }) {
   const t = items.join('  ·  ') + '  ·  ';
   return (
     <div className="cinta" aria-hidden="true">
@@ -219,8 +228,8 @@ function Cinta({ items }) {
 }
 
 /* ── dibujos de cada etapa (SVG decorativo, animado con CSS) ── */
-function VisualEtapa({ n }) {
-  const t = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' };
+function VisualEtapa({ n }: { n: number }) {
+  const t = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   if (n === 1) return (
     <svg viewBox="0 0 240 120" aria-hidden="true" className="vis v1">
       <rect x="10" y="26" width="62" height="44" rx="4" {...t} /><path d="M26 84h30M41 70v14" {...t} />
@@ -244,7 +253,7 @@ function VisualEtapa({ n }) {
     <svg viewBox="0 0 240 120" aria-hidden="true" className="vis v3">
       <rect x="6" y="38" width="52" height="44" rx="4" {...t} /><path d="M20 92h24" {...t} />
       <path d="M58 60h14" {...t} className="trazo" />
-      {[['DHCP', 74], ['TFTP', 132], ['NFS', 190]].map(([tx, x], i) => (
+      {([['DHCP', 74], ['TFTP', 132], ['NFS', 190]] as [string, number][]).map(([tx, x], i) => (
         <g key={tx}>
           <rect x={x} y="38" width="48" height="44" rx="4" {...t} />
           <text x={x + 24} y="64" textAnchor="middle" fontSize="10" fontFamily="IBM Plex Mono, monospace" fill="currentColor" stroke="none">{tx}</text>
@@ -277,17 +286,17 @@ function VisualEtapa({ n }) {
 }
 
 /* ── 1 · el flujo paso a paso (checklist + modo taller) ── */
-function Flujo({ flujo }) {
+function Flujo({ flujo, t }: { flujo: Datos['flujo']; t: Textos }) {
   const CLAVE = 'estacion-flujo-hechos';
   const [hechos, setHechos] = useState(() => { const v = lee(CLAVE, []); return Array.isArray(v) ? v : []; });
   const [taller, setTaller] = useState(false);
   const [paso, setPaso] = useState(0);
-  const dialogo = useRef(null);
+  const dialogo = useRef<HTMLDialogElement>(null);
   const total = flujo.pasos.length;
 
   useEffect(() => { guarda(CLAVE, hechos); }, [hechos]);
 
-  const alternar = n => setHechos(h => h.includes(n) ? h.filter(x => x !== n) : [...h, n]);
+  const alternar = (n: number) => setHechos(h => h.includes(n) ? h.filter(x => x !== n) : [...h, n]);
 
   function abrirTaller() {
     setPaso(0);
@@ -307,15 +316,15 @@ function Flujo({ flujo }) {
     <section className="band seccion crema" id="flujo">
       <div className="cab-sec">
         <div>
-          <p className="rot"><span>01</span> El recorrido</p>
+          <p className="rot"><span>01</span> {t.rotFlujo}</p>
           <h2>{flujo.titulo}</h2>
         </div>
         <div className="cab-accion">
-          <span className="cuenta"><b>{hechos.length}</b> de {total} pasos hechos</span>
-          <button className="btn acento" onClick={abrirTaller}><Icon nombre="play" />Modo taller</button>
+          <span className="cuenta">{t.pasosHechos(hechos.length, total)}</span>
+          <button className="btn acento" onClick={abrirTaller}><Icon nombre="play" />{t.modoTaller}</button>
         </div>
       </div>
-      <p className="sm">Marca cada paso cuando lo hayas hecho en el aula: se guarda en este navegador. El <b>modo taller</b> te lleva de uno en uno.</p>
+      <p className="sm">{t.flujoSm}</p>
 
       <div className="via" aria-hidden="true">
         <div className="via-fill" style={{ width: `${(hechos.length / total) * 100}%` }} />
@@ -337,7 +346,7 @@ function Flujo({ flujo }) {
                 <span className="cj" aria-hidden="true">
                   <svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </span>
-                <span>{hecho ? 'Hecho en el aula' : 'Marcar como hecho'}</span>
+                <span>{hecho ? t.hecho : t.marcar}</span>
               </label>
             </li>
           );
@@ -345,7 +354,7 @@ function Flujo({ flujo }) {
       </ol>
 
       <div className="ojo">
-        <span className="ojo-tag">Plan B</span>
+        <span className="ojo-tag">{t.planB}</span>
         <div>
           <b>{flujo.planb_titulo}</b>
           <p>{flujo.planb_txt}</p>
@@ -353,28 +362,28 @@ function Flujo({ flujo }) {
       </div>
 
       <dialog ref={dialogo} className="taller" onClose={() => { setTaller(false); document.documentElement.classList.remove('fijo'); }}
-        onClick={e => { if (e.target === dialogo.current) cerrarTaller(); }}>
+        onClick={(e: React.MouseEvent) => { if (e.target === dialogo.current) cerrarTaller(); }}>
         {taller && (() => {
           const p = flujo.pasos[paso];
           const ultimo = paso === total - 1;
           return (
             <>
               <header>
-                <b>Modo taller</b>
-                <button onClick={cerrarTaller} aria-label="Cerrar el modo taller"><Icon nombre="close" />Cerrar</button>
+                <b>{t.modoTaller}</b>
+                <button onClick={cerrarTaller} aria-label={t.cerrarTaller}><Icon nombre="close" />{t.cerrar}</button>
               </header>
               <div className="tira" aria-hidden="true">
                 {flujo.pasos.map((x, i) => <i key={x.n} className={i < paso ? 'ya' : i === paso ? 'si' : ''} />)}
               </div>
               <div className="hoja">
-                <p className="num">Paso {p.n} de {total}</p>
+                <p className="num">{t.pasoDe(p.n, total)}</p>
                 <div className="hoja-vis" aria-hidden="true"><VisualEtapa n={p.n} /></div>
                 <h2>{p.titulo}</h2>
                 <p>{p.txt}</p>
               </div>
               <footer>
-                <button className="btn b2" onClick={() => setPaso(Math.max(0, paso - 1))} disabled={paso === 0}>← Anterior</button>
-                <button className="btn" onClick={siguiente}>{ultimo ? 'Terminar ✓' : 'Siguiente →'}</button>
+                <button className="btn b2" onClick={() => setPaso(Math.max(0, paso - 1))} disabled={paso === 0}>{t.anterior}</button>
+                <button className="btn" onClick={siguiente}>{ultimo ? t.terminar : t.siguiente}</button>
               </footer>
             </>
           );
@@ -387,9 +396,9 @@ function Flujo({ flujo }) {
 /* ── terminal con máquina de escribir (cancelable por turno) ── */
 function useMaquinaEscribir() {
   const turno = useRef(0);
-  const relojes = useRef([]);
+  const relojes = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { turno.current++; relojes.current.forEach(clearTimeout); }, []);
-  return function escribir(lineas, term, alTerminar, alLinea) {
+  return function escribir(lineas: string[], term: HTMLElement | null, alTerminar?: () => void, alLinea?: (k: number, n: number) => void) {
     const mio = ++turno.current;
     relojes.current.forEach(clearTimeout);
     relojes.current = [];
@@ -414,67 +423,63 @@ function useMaquinaEscribir() {
   };
 }
 
-/* ── 2 · simulador del taller ── */
-function Simulador({ pacientes, sim, pruebas }) {
-  const [idx, setIdx] = useState(-1);
-  const [arrancado, setArrancado] = useState(false);
-  const [ejecutados, setEjecutados] = useState(new Set());
-  const [resultados, setResultados] = useState({});
-  const [corriendo, setCorriendo] = useState(null);
-  const [informe, setInforme] = useState(false);
-  const [paso, setPaso] = useState(1);
+/* ── 2 · simulador del taller (estado en simulador-logica.ts) ── */
+function Simulador({ pacientes, sim, pruebas, t, idioma }: {
+  pacientes: Datos['pacientes']; sim: Datos['simulador']; pruebas: Datos['pruebas'];
+  t: Textos; idioma: Idioma;
+}) {
+  const [estado, despacha] = useReducer(transicion, undefined, estadoInicial);
+  const [corriendo, setCorriendo] = useState<IdPrueba | null>(null);
   const [progArranque, setProgArranque] = useState(0);
   const [progTest, setProgTest] = useState(0);
   const escribir = useMaquinaEscribir();
-  const termRef = useRef(null);
-  const testRef = useRef(null);
-  const repRef = useRef(null);
+  const termRef = useRef<HTMLDivElement>(null);
+  const testRef = useRef<HTMLDivElement>(null);
+  const repRef = useRef<HTMLDivElement>(null);
 
+  const { idx, arrancado, ejecutados, resultados, informe, paso } = estado;
   const paciente = pacientes[idx];
+  const resumen = resumenInforme(paciente, sim, estado, pruebas);
 
-  function elegir(i) {
-    setIdx(i); setArrancado(false); setInforme(false); setPaso(2);
-    setEjecutados(new Set()); setResultados({}); setCorriendo(null);
-    setProgArranque(0); setProgTest(0);
-    if (termRef.current) { termRef.current.hidden = true; termRef.current.innerHTML = ''; }
-    if (testRef.current) { testRef.current.hidden = true; testRef.current.innerHTML = ''; }
+  function limpiarTerm() {
+    for (const r of [termRef, testRef]) if (r.current) { r.current.hidden = true; r.current.innerHTML = ''; }
+  }
+  function elegir(i: number) {
+    despacha({ tipo: 'ELEGIR', idx: i });
+    setCorriendo(null); setProgArranque(0); setProgTest(0); limpiarTerm();
   }
   function arrancar() {
     if (termRef.current) termRef.current.hidden = false;
     escribir(sim.boot, termRef.current,
-      () => { setArrancado(true); setPaso(3); setProgArranque(100); },
+      () => { despacha({ tipo: 'ARRANCADO' }); setProgArranque(100); },
       (k, n) => setProgArranque(Math.round((k / n) * 100)));
   }
-  function probar(id) {
+  function probar(id: IdPrueba) {
     const def = sim.tests[id];
     const res = paciente.res[id];
-    const mal = res.startsWith('MAL');
-    const final = res.replace(/^OK — /, '').replace(/^MAL — /, '');
+    const final = res.replace(/^(OK|MAL) — /, '');
     setCorriendo(id); setProgTest(0);
     if (testRef.current) testRef.current.hidden = false;
     escribir(def.lineas.map(l => l.replace('{RESULTADO}', final)), testRef.current,
-      () => {
-        setResultados(r => ({ ...r, [id]: { mal, texto: res } }));
-        setEjecutados(e => new Set(e).add(id));
-        setCorriendo(null); setProgTest(100);
-      },
+      () => { despacha({ tipo: 'PROBADO', id, res }); setCorriendo(null); setProgTest(100); },
       (k, n) => setProgTest(Math.round((k / n) * 100)));
   }
   function generarInforme() {
-    setInforme(true); setPaso(4);
+    despacha({ tipo: 'INFORME' });
     setTimeout(() => repRef.current?.scrollIntoView({ behavior: calma() ? 'auto' : 'smooth', block: 'nearest' }), 80);
   }
   function reiniciar() {
-    setIdx(-1); setArrancado(false); setInforme(false); setPaso(1);
-    setEjecutados(new Set()); setResultados({}); setCorriendo(null);
-    setProgArranque(0); setProgTest(0);
-    if (termRef.current) { termRef.current.hidden = true; termRef.current.innerHTML = ''; }
-    if (testRef.current) { testRef.current.hidden = true; testRef.current.innerHTML = ''; }
+    despacha({ tipo: 'REINICIAR' });
+    setCorriendo(null); setProgArranque(0); setProgTest(0); limpiarTerm();
   }
-
-  const filas = paciente ? Object.keys(sim.tests).filter(t => ejecutados.has(t)).map(t => ({ t, nombre: sim.tests[t].nombre, ...resultados[t] })) : [];
-  const fallos = filas.filter(f => f.mal);
-  const aviso = pruebas.filter(p => fallos.some(f => f.t === p.id));
+  // PDF: imprime solo el informe (CSS @media print + clase en body)
+  function descargarPdf() {
+    document.body.classList.add('solo-informe');
+    const quitar = () => { document.body.classList.remove('solo-informe'); removeEventListener('afterprint', quitar); };
+    addEventListener('afterprint', quitar);
+    setTimeout(quitar, 4000);
+    window.print();
+  }
 
   return (
     <div className="sim">
@@ -482,20 +487,20 @@ function Simulador({ pacientes, sim, pruebas }) {
         <div className="sim-barra">
           <span className="puntos" aria-hidden="true"><i /><i /><i /></span>
           <code className="ruta">estacion@pedralbes: ~/diagnostico</code>
-          <span className="sim-paso-actual">Paso {paso} de 4</span>
+          <span className="sim-paso-actual">{t.pasoDe(paso, 4)}</span>
         </div>
 
-        <ol className="sim-pasos" aria-label="Pasos del simulador">
-          {['Elige el paciente', 'Arranca por red', 'Corre las pruebas', 'Informe'].map((t, i) => {
+        <ol className="sim-pasos" aria-label={t.simPasosAria}>
+          {t.simPasos.map((txt, i) => {
             const n = i + 1;
-            const estado = paso > n ? 'listo' : paso === n ? 'on' : '';
-            return <li key={t} className={'sim-paso ' + estado}><i aria-hidden="true">{paso > n ? '✓' : n}</i><span>{t}</span></li>;
+            const clase = paso > n ? 'listo' : paso === n ? 'on' : '';
+            return <li key={txt} className={'sim-paso ' + clase}><i aria-hidden="true">{paso > n ? '✓' : n}</i><span>{txt}</span></li>;
           })}
         </ol>
 
         <div className="sim-cuerpo">
-          <p className="sim-etiqueta">01 · Elige el equipo paciente</p>
-          <div className="sim-pacs" role="radiogroup" aria-label="Elige el equipo paciente">
+          <p className="sim-etiqueta">{t.eligePaciente}</p>
+          <div className="sim-pacs" role="radiogroup" aria-label={t.eligePaciente}>
             {pacientes.map((p, i) => (
               <button key={p.id} className={'sim-pac' + (idx === i ? ' sel' : '')}
                 onClick={() => elegir(i)} role="radio" aria-checked={idx === i}>
@@ -508,9 +513,9 @@ function Simulador({ pacientes, sim, pruebas }) {
           </div>
 
           <div className="sim-accion">
-            <button className="btn" disabled={idx < 0} onClick={arrancar}><Icon nombre="globe" />Arrancar el paciente por red (PXE)</button>
+            <button className="btn" disabled={idx < 0} onClick={arrancar}><Icon nombre="globe" />{t.arrancarPxe}</button>
             {idx >= 0 && !arrancado && (
-              <div className="barra-prog" role="progressbar" aria-valuenow={progArranque} aria-valuemin="0" aria-valuemax="100" aria-label="Progreso del arranque por red">
+              <div className="barra-prog" role="progressbar" aria-valuenow={progArranque} aria-valuemin={0} aria-valuemax={100} aria-label={t.progArranque}>
                 <i style={{ width: progArranque + '%' }} />
               </div>
             )}
@@ -520,18 +525,17 @@ function Simulador({ pacientes, sim, pruebas }) {
 
           {arrancado && (
             <motion.div className="sim-zona" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-              <p className="sim-etiqueta">02 · Corre las pruebas <small>cada paciente esconde una avería distinta: pruébalas todas</small></p>
+              <p className="sim-etiqueta">{t.correPruebas} <small>{t.correPruebasNota}</small></p>
               <div className="sim-tests">
-                {Object.entries(sim.tests).map(([id, t]) => {
+                {(Object.entries(sim.tests) as [IdPrueba, Datos['simulador']['tests'][IdPrueba]][]).map(([id, def]) => {
                   const r = resultados[id];
                   const activo = corriendo === id;
                   return (
                     <button key={id} className={'sim-test' + (r ? (r.mal ? ' mal' : ' ok') : '') + (activo ? ' corriendo' : '')}
                       disabled={activo || !!r} onClick={() => probar(id)}>
-                      <span className="tic"><span className="ti-ico" aria-hidden="true"><Icon nombre={id} /></span>{t.nombre}</span>
+                      <span className="tic"><span className="ti-ico" aria-hidden="true"><Icon nombre={id} /></span>{def.nombre}</span>
                       <span className="r">
-                        {r ? (r.mal ? '✗ ' + r.texto.replace('MAL — ', '') : '✓ ' + r.texto.replace('OK — ', ''))
-                          : (activo ? 'ejecutando…' : 'Probar')}
+                        {r ? (r.mal ? '✗ ' + r.texto : '✓ ' + r.texto) : (activo ? t.ejecutando : t.probar)}
                       </span>
                       {activo && <span className="test-prog" aria-hidden="true"><i style={{ width: progTest + '%' }} /></span>}
                     </button>
@@ -539,8 +543,8 @@ function Simulador({ pacientes, sim, pruebas }) {
                 })}
               </div>
               <div className="term" ref={testRef} hidden aria-live="polite" />
-              <button className="btn" disabled={ejecutados.size === 0 || !!corriendo} onClick={generarInforme}>
-                <Icon nombre="informe" />Generar el informe del taller
+              <button className="btn" disabled={!puedeGenerarInforme(estado) || !!corriendo} onClick={generarInforme}>
+                <Icon nombre="informe" />{t.generarInforme}
               </button>
             </motion.div>
           )}
@@ -549,31 +553,35 @@ function Simulador({ pacientes, sim, pruebas }) {
             <motion.div className="sim-inf" ref={repRef} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
               <div className="sim-cab">
                 <div>
-                  <p className="sim-etiqueta">03 · Informe del taller</p>
+                  <p className="sim-etiqueta">{t.informeTitulo}</p>
                   <strong>{paciente.nombre}</strong>
+                  <p className="inf-fecha">{t.fechaInforme} {new Date().toLocaleDateString(idioma === 'ca' ? 'ca-ES' : 'es-ES')}</p>
                 </div>
                 <span className="veredicto">{paciente.veredicto}</span>
               </div>
               <dl className="inf-dl">
-                <dt>Síntoma</dt><dd>«{paciente.sintoma}»</dd>
-                {filas.map(f => (
-                  <React.Fragment key={f.t}>
+                <dt>{t.sintoma}</dt><dd>«{paciente.sintoma}»</dd>
+                {resumen.filas.map(f => (
+                  <React.Fragment key={f.id}>
                     <dt>{f.nombre}</dt>
-                    <dd className={f.mal ? 'mal' : 'ok'}>{f.mal ? '✗ ' : '✓ '}{f.mal ? f.texto.replace('MAL — ', '') : f.texto.replace('OK — ', '')}</dd>
+                    <dd className={f.mal ? 'mal' : 'ok'}>{f.mal ? '✗ ' : '✓ '}{f.texto}</dd>
                   </React.Fragment>
                 ))}
               </dl>
-              {aviso.length > 0 && (
+              {resumen.averias.length > 0 && (
                 <div className="inf-averia">
-                  <p className="sim-etiqueta">Avería detectada</p>
-                  {aviso.map(p => <p key={p.id}><b>{p.titulo}:</b> {p.si_falla}</p>)}
+                  <p className="sim-etiqueta">{t.averia}</p>
+                  {resumen.averias.map(p => <p key={p.id}><b>{p.titulo}:</b> {p.si_falla}</p>)}
                 </div>
               )}
               <div className="inf-solucion">
-                <p className="sim-etiqueta">Solución propuesta</p>
+                <p className="sim-etiqueta">{t.solucion}</p>
                 <p>{paciente.accion}</p>
               </div>
-              <button className="btn b2" onClick={reiniciar}><Icon nombre="rotate" />Probar otro equipo</button>
+              <div className="inf-botones no-print">
+                <button className="btn" onClick={descargarPdf}><Icon nombre="informe" />{t.descargarPdf}</button>
+                <button className="btn b2" onClick={reiniciar}><Icon nombre="rotate" />{t.otroEquipo}</button>
+              </div>
             </motion.div>
           )}
         </div>
@@ -583,24 +591,24 @@ function Simulador({ pacientes, sim, pruebas }) {
 }
 
 /* ── lee el texto «Verde: … Rojo: …» en dos filas con semáforo ── */
-function Lee({ texto }) {
-  const [verde, rojo] = texto.split(/Rojo:\s*/);
+function Lee({ texto }: { texto: string }) {
+  const [verde, rojo] = texto.split(/(?:Rojo|Vermell):\s*/);
   return (
     <div className="lee">
-      <div className="lee-fila bien"><i aria-hidden="true" />{verde.replace(/^Verde:\s*/, '')}</div>
+      <div className="lee-fila bien"><i aria-hidden="true" />{verde.replace(/^(Verde|Verd):\s*/, '')}</div>
       {rojo && <div className="lee-fila mal"><i aria-hidden="true" />{rojo}</div>}
     </div>
   );
 }
 
 /* ── 3 · las pruebas: cuatro fichas independientes ── */
-const ACENTO = { ram: '#d4633d', disk: '#1f7a6c', cpu: '#c08a1e', boot: '#2a6b8f' };
+const ACENTO: Record<string, string> = { ram: '#d4633d', disk: '#1f7a6c', cpu: '#c08a1e', boot: '#2a6b8f' };
 
-function Pruebas({ pruebas }) {
+function Pruebas({ pruebas, t }: { pruebas: Datos['pruebas']; t: Textos }) {
   return (
     <div className="pruebas">
       {pruebas.map((p, i) => (
-        <motion.article key={p.id} className="prueba" style={{ '--ac': ACENTO[p.id] || '#d4633d' }}
+        <motion.article key={p.id} className="prueba" style={{ '--ac': ACENTO[p.id] || '#d4633d' } as React.CSSProperties}
           initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-8% 0px' }}
           transition={{ duration: 0.5, delay: i * 0.06 }}>
           <header>
@@ -611,11 +619,11 @@ function Pruebas({ pruebas }) {
           <code className="pherr">{p.herramienta}</code>
           <p className="pque">{p.que}</p>
           <div className="pcampo">
-            <p className="pcampo-t">Se lee así</p>
+            <p className="pcampo-t">{t.seLee}</p>
             <Lee texto={p.lee} />
           </div>
           <div className="pfalla">
-            <p className="pcampo-t">Si falla</p>
+            <p className="pcampo-t">{t.siFalla}</p>
             <p>{p.si_falla}</p>
           </div>
         </motion.article>
@@ -624,7 +632,7 @@ function Pruebas({ pruebas }) {
   );
 }
 
-function Herramientas({ herramientas }) {
+function Herramientas({ herramientas }: { herramientas: Datos['herramientas'] }) {
   return (
     <div className="herramientas">
       {herramientas.map((h, i) => (
@@ -645,44 +653,25 @@ function Herramientas({ herramientas }) {
 }
 
 /* ── 4 · la Pi: cadena PXE + servicios + piezas ── */
-const CADENA = [
-  { t: 'PC paciente', s: 'arranca en red', tipo: 'fin' },
-  { t: 'DHCP', s: 'dnsmasq', tipo: 'serv' },
-  { t: 'TFTP', s: 'tftpd-hpa', tipo: 'serv' },
-  { t: 'NFS', s: 'nfs-kernel-server', tipo: 'serv' },
-  { t: 'SystemRescue', s: 'corriendo en el paciente', tipo: 'fin' },
-];
-const PIEZAS_PI = [
-  ['SoC', 'El cerebro'],
-  ['RAM', 'Memoria del sistema'],
-  ['microSD', 'Raspberry Pi OS Lite'],
-  ['USB', 'SSD de 128 GB'],
-  ['Ethernet', 'Al switch del aula'],
-  ['USB‑C', 'La fuente oficial'],
-  ['Wi‑Fi', 'Antena integrada'],
-  ['GPIO', '40 pines de entrada y salida'],
-  ['HDMI', 'No hace falta: se va por SSH'],
-];
-
-function CadenaPxe() {
+function CadenaPxe({ t }: { t: Textos }) {
   return (
-    <ol className="cadena" aria-label="Cómo le presta la Pi el sistema al paciente">
-      {CADENA.map((c, i) => (
-        <li key={c.t} className={c.tipo === 'fin' ? 'nodo fin' : 'nodo'}>
-          <b>{c.t}</b>
-          <span>{c.s}</span>
-          {i < CADENA.length - 1 && <i className="union" aria-hidden="true" />}
+    <ol className="cadena" aria-label={t.cadenaAria}>
+      {t.cadena.map(([nom, sub], i) => (
+        <li key={nom} className={(i === 0 || i === t.cadena.length - 1) ? 'nodo fin' : 'nodo'}>
+          <b>{nom}</b>
+          <span>{sub}</span>
+          {i < t.cadena.length - 1 && <i className="union" aria-hidden="true" />}
         </li>
       ))}
     </ol>
   );
 }
 
-function Pi({ programas }) {
+function Pi({ programas, t }: { programas: Datos['programas']; t: Textos }) {
   return (
     <>
       <p className="rojo">{programas.intro}</p>
-      <CadenaPxe />
+      <CadenaPxe t={t} />
       <div className="pi-base">
         <div>
           <h3>{programas.base.nombre}</h3>
@@ -704,11 +693,11 @@ function Pi({ programas }) {
       </div>
       <div className="piezas-pi">
         <div className="piezas-cab">
-          <h3>La placa, pieza a pieza</h3>
-          <a href="#inicio" onClick={irA('inicio')}>Ver la placa en la portada ↑</a>
+          <h3>{t.placaTitulo}</h3>
+          <a href="#inicio" onClick={irA('inicio')}>{t.verPlaca}</a>
         </div>
         <ul>
-          {PIEZAS_PI.map(([n, d]) => <li key={n}><b>{n}</b><span>{d}</span></li>)}
+          {t.piezasPi.map(([n, d]) => <li key={n}><b>{n}</b><span>{d}</span></li>)}
         </ul>
       </div>
     </>
@@ -716,25 +705,17 @@ function Pi({ programas }) {
 }
 
 /* ── 5 · material y costes ── */
-function Material({ material }) {
+function Material({ material, t }: { material: Datos['material']; t: Textos }) {
   return (
     <>
       <div className="tres">
-        <div>
-          <strong>≈ 130 €</strong>
-          <span>con la Raspberry Pi nueva</span>
-          <p>La estación completa: Pi, fuente, tarjeta, SSD, switch y pendrive.</p>
-        </div>
-        <div className="mej">
-          <strong>~40 €</strong>
-          <span>si el centro dona una Pi</span>
-          <p>El mismo taller aprovechando una Raspberry Pi que ya tenga el centro.</p>
-        </div>
-        <div>
-          <strong>0 €</strong>
-          <span>los PC del aula</span>
-          <p>El material de las prácticas son los equipos con avería del propio centro.</p>
-        </div>
+        {t.materialTres.map(([precio, nota, txt], i) => (
+          <div key={precio} className={i === 1 ? 'mej' : undefined}>
+            <strong>{precio}</strong>
+            <span>{nota}</span>
+            <p>{txt}</p>
+          </div>
+        ))}
       </div>
       <div className="pre">
         {material.map(m => (
@@ -752,7 +733,7 @@ function Material({ material }) {
 }
 
 /* ── 6 · preguntas que salen cuando se intenta de verdad ── */
-function Fallos({ fallos }) {
+function Fallos({ fallos }: { fallos: Datos['fallos'] }) {
   const [abierta, setAbierta] = useState(0);
   return (
     <div className="faq">
@@ -778,78 +759,107 @@ function Fallos({ fallos }) {
 }
 
 /* ── pie ── */
-function Pie({ aviso, m }) {
+function Pie({ aviso, m, t }: { aviso: string; m: Datos['meta']; t: Textos }) {
   return (
     <footer className="pie">
       <div className="pie-top">
         <p className="pie-titulo">{m.titulo}</p>
-        <a className="btn b2" href="#inicio" onClick={irA('inicio')}>Volver arriba<Icon nombre="abajo" /></a>
+        <a className="btn b2" href="#inicio" onClick={irA('inicio')}>{t.volverArriba}<Icon nombre="abajo" /></a>
       </div>
       <div className="pie-bot">
-        <p className="aviso"><b>Aviso</b> {aviso}</p>
-        <p className="cred">{m.centro} · Guía hecha por el alumnado con JARVIS · {new Date().getFullYear()}</p>
+        <p className="aviso"><b>{t.aviso}</b> {aviso}</p>
+        <p className="cred">{t.creditos(m.centro)}</p>
       </div>
     </footer>
   );
 }
 
 /* ── ensamblaje ── */
-function App() {
+export function App() {
+  const [idioma, setIdioma] = useState<Idioma>(() => {
+    const v = typeof localStorage !== 'undefined' ? lee('estacion-idioma', 'es') : 'es';
+    return v === 'ca' ? 'ca' : 'es';
+  });
+  const datos = DATOS[idioma];
+  const t = TEXTOS[idioma];
+
+  useEffect(() => {
+    document.documentElement.lang = idioma;
+    document.title = idioma === 'ca'
+      ? 'Estació de Diagnòstic — taller de reparació de l’Institut Pedralbes'
+      : 'Estación de Diagnóstico — taller de reparación del Institut Pedralbes';
+    guarda('estacion-idioma', idioma);
+  }, [idioma]);
+
+  // PWA: service worker para funcionar sin conexión tras la primera visita
+  useEffect(() => {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  }, []);
+
   const cifras = [
-    { v: String(datos.flujo.pasos.length), k: 'etapas del flujo' },
-    { v: String(datos.pruebas.length), k: 'pruebas por equipo' },
-    { v: String(datos.pacientes.length), k: 'pacientes de ejemplo' },
+    { v: String(datos.flujo.pasos.length), k: t.cifras[0] },
+    { v: String(datos.pruebas.length), k: t.cifras[1] },
+    { v: String(datos.pacientes.length), k: t.cifras[2] },
   ];
   return (
     <MotionConfig reducedMotion="user">
-      <Nav />
-      <Portada m={datos.meta} piezas={datos.piezas} cifras={cifras} />
+      <a className="saltar" href="#flujo" onClick={irA('flujo')}>{t.saltar}</a>
+      <Nav datos={datos} t={t} idioma={idioma} setIdioma={setIdioma} />
+      <main>
+      <Portada m={datos.meta} piezas={datos.piezas} cifras={cifras} t={t} />
       <Cinta items={datos.programas.items.map(p => p.nombre)} />
 
-      <Flujo flujo={datos.flujo} />
+      <Flujo flujo={datos.flujo} t={t} />
 
       <section className="band seccion oscura" id="simular">
-        <p className="rot"><span>02</span> Simulador</p>
-        <h2>Pruébalo tú mismo</h2>
-        <p className="sm">Así trabaja un alumno en la estación: elige un paciente, arráncalo por red, pasa las pruebas y lee el informe.</p>
-        <Simulador pacientes={datos.pacientes} sim={datos.simulador} pruebas={datos.pruebas} />
+        <p className="rot"><span>02</span> {t.rotSim}</p>
+        <h2>{t.simTitulo}</h2>
+        <p className="sm">{t.simSm}</p>
+        <Simulador pacientes={datos.pacientes} sim={datos.simulador} pruebas={datos.pruebas} t={t} idioma={idioma} />
       </section>
 
       <section className="band seccion salvia" id="pruebas">
-        <p className="rot"><span>03</span> Diagnóstico</p>
-        <h2>Las pruebas</h2>
-        <p className="sm">Cuatro pruebas, cada una con su herramienta. Así se lee el resultado y así se actúa si falla.</p>
-        <Pruebas pruebas={datos.pruebas} />
+        <p className="rot"><span>03</span> {t.rotPruebas}</p>
+        <h2>{t.pruebasTitulo}</h2>
+        <p className="sm">{t.pruebasSm}</p>
+        <Pruebas pruebas={datos.pruebas} t={t} />
         <div className="herramientas-bloque">
-          <h3 className="sub">Las herramientas, y de dónde salen</h3>
-          <p className="sm">Todas libres: nada que pagar, nada que instalar en los pacientes.</p>
+          <h3 className="sub">{t.herramientasTitulo}</h3>
+          <p className="sm">{t.herramientasSm}</p>
           <Herramientas herramientas={datos.herramientas} />
         </div>
       </section>
 
       <section className="band seccion noche" id="pi">
-        <p className="rot"><span>04</span> El servidor</p>
+        <p className="rot"><span>04</span> {t.rotPi}</p>
         <h2>{datos.programas.titulo}</h2>
-        <Pi programas={datos.programas} />
+        <Pi programas={datos.programas} t={t} />
       </section>
 
       <section className="band seccion crema" id="material">
-        <p className="rot"><span>05</span> Presupuesto</p>
-        <h2>Material y costes</h2>
-        <p className="sm">Precios orientativos de {datos.meta.fecha}, sin envío.</p>
-        <Material material={datos.material} />
+        <p className="rot"><span>05</span> {t.rotMaterial}</p>
+        <h2>{t.materialTitulo}</h2>
+        <p className="sm">{t.materialSm(datos.meta.fecha)}</p>
+        <Material material={datos.material} t={t} />
       </section>
 
       <section className="band seccion papel" id="fallos">
-        <p className="rot"><span>06</span> Dudas</p>
-        <h2>Si algo falla</h2>
-        <p className="sm">Las preguntas que salen cuando se intenta de verdad.</p>
+        <p className="rot"><span>06</span> {t.rotFallos}</p>
+        <h2>{t.fallosTitulo}</h2>
+        <p className="sm">{t.fallosSm}</p>
         <Fallos fallos={datos.fallos} />
       </section>
+      </main>
 
-      <Pie aviso={datos.aviso} m={datos.meta} />
+      <Pie aviso={datos.aviso} m={datos.meta} t={t} />
     </MotionConfig>
   );
 }
 
-createRoot(document.getElementById('root')).render(<App />);
+// Montaje solo en navegador: en build, build.mjs prerenderiza <App/> a HTML.
+if (typeof document !== 'undefined') {
+  const raiz = document.getElementById('root');
+  if (raiz) createRoot(raiz).render(<App />);
+}

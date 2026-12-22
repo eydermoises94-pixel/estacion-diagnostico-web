@@ -1,0 +1,379 @@
+{
+  "meta": {
+    "titulo": "Estació de Diagnòstic",
+    "claim": "El taller que diagnostica per xarxa",
+    "bajada": "Els PC amb avaria del centre arrenquen per xarxa des d'una Raspberry Pi, s'examinen a si mateixos i tornen a l'aula. Aquesta guia explica com funciona el flux, què porta instal·lat la Pi i què fer si alguna cosa falla.",
+    "centro": "Institut Pedralbes · Barcelona",
+    "curso": "Operacions auxiliars de muntatge i manteniment de sistemes microinformàtics",
+    "fecha": "desembre de 2026"
+  },
+  "nav": [
+    {
+      "id": "taller",
+      "txt": "El taller"
+    },
+    {
+      "id": "flujo",
+      "txt": "Com funciona"
+    },
+    {
+      "id": "simular",
+      "txt": "Prova-ho"
+    },
+    {
+      "id": "pruebas",
+      "txt": "Les proves"
+    },
+    {
+      "id": "pi",
+      "txt": "La Pi"
+    },
+    {
+      "id": "material",
+      "txt": "Material"
+    },
+    {
+      "id": "fallos",
+      "txt": "Si falla"
+    }
+  ],
+  "piezas": [
+    {
+      "id": "paciente",
+      "icono": "🖥️",
+      "titulo": "PC «pacient»",
+      "sub": "L'equip amb avaria",
+      "detalle": "Qualsevol equip del centre amb problemes: torre que no arrenca, portàtil lent, disc que fa soroll. No necessita tenir res instal·lat: es diagnostica des de fora de si mateix, arrencant per xarxa."
+    },
+    {
+      "id": "red",
+      "icono": "🌐",
+      "titulo": "Cable de xarxa",
+      "sub": "La línia que ho entrega tot",
+      "detalle": "El pacient es connecta al switch de l'aula amb un cable. La xarxa és qui li entrega el sistema de diagnòstic: ni pendrives per copiar ni còpies per mantenir. Només funciona si la Pi està endollada al mateix switch."
+    },
+    {
+      "id": "pi",
+      "icono": "🍓",
+      "titulo": "Raspberry Pi",
+      "sub": "El servidor del taller",
+      "detalle": "Sempre encesa, endollada al switch. Li presta al pacient un sistema net per PXE (DHCP → TFTP → NFS), porta el quadern del taller, l'inventari d'equips i la memòria cau de programari. És l'estació completa."
+    },
+    {
+      "id": "informe",
+      "icono": "📋",
+      "titulo": "Informe",
+      "sub": "Què falla i què fer",
+      "detalle": "Fitxa per equip: quines proves s'han corregut, què falla, quina peça demanar. L'equip sa torna a l'aula; el que no, entra a la taula de muntatge per al desmuntatge."
+    }
+  ],
+  "flujo": {
+    "titulo": "El recorregut d'un PC amb avaria",
+    "pasos": [
+      {
+        "n": 1,
+        "titulo": "S'endolla al switch",
+        "txt": "El PC apagat es connecta amb cable de xarxa al switch de l'aula, on ja hi ha la Pi. El cable és tot el que cal: les eines arriben per aquí."
+      },
+      {
+        "n": 2,
+        "titulo": "S'encén i tria xarxa",
+        "txt": "S'encén prement F8 o F12 (menú d'arrencada) i es tria «Network/PXE» en lloc del disc. Gairebé qualsevol PC té aquesta opció a la BIOS; si no la té, hi ha pla B (a sota)."
+      },
+      {
+        "n": 3,
+        "titulo": "La Pi li presta un sistema",
+        "txt": "La Pi respon per DHCP (mode proxy, només a la xarxa del taller), li entrega l'arrencada per TFTP i munta el sistema per NFS. El pacient executa SystemRescue des de la xarxa: el seu disc ni es toca."
+      },
+      {
+        "n": 4,
+        "titulo": "Es corren les proves",
+        "txt": "Amb el sistema de la xarxa en marxa, es passen les proves: RAM (MemTest86+), disc (SMART), CPU i temperatura. Cada resultat s'anota al quadern del taller, el web de la Pi."
+      },
+      {
+        "n": 5,
+        "titulo": "Informe i decisió",
+        "txt": "El quadern genera la fitxa: què falla, quina peça demanar, qui el revisa. S'apaga el pacient i es desendolla del switch. En 20-40 minuts el cas està tancat."
+      }
+    ],
+    "planb_titulo": "Pla B — USB, només per al PC sense arrencada per xarxa",
+    "planb_txt": "Si un PC té una BIOS sense opció de xarxa, a la mateixa Pi es grava un pendrive amb SystemRescue (s'endolla el pendrive a la Pi i es copia la ISO, igual que es grava una microSD) i aquell pacient arrenca des d'USB. És el cas excepcional, no el dia a dia: per això el flux principal és el cable de xarxa."
+  },
+  "programas": {
+    "titulo": "Què porta instal·lat la Pi",
+    "intro": "La Pi del taller és un servidor amb diversos serveis, tots sobre Raspberry Pi OS Lite (sense escriptori, s'administra per SSH). Això és exactament el que s'instal·la i per a què hi és cada cosa:",
+    "base": {
+      "nombre": "Raspberry Pi OS Lite + SSH",
+      "comando": "s'activa SSH des de Raspberry Pi Imager en gravar la microSD",
+      "para": "La Pi no porta ni teclat ni pantalla: tot s'administra des del PC de l'aula per SSH. Només cal marcar SSH i una IP fixa en gravar la microSD."
+    },
+    "items": [
+      {
+        "nombre": "dnsmasq",
+        "comando": "sudo apt install dnsmasq",
+        "para": "DHCP proxy + PXE. És qui contesta als PC que demanen «dóna'm un sistema» en l'arrencada i els assenyala la Pi. Mode proxy: no trepitja el DHCP real del centre, només afegeix la informació d'arrencada."
+      },
+      {
+        "nombre": "tftpd-hpa",
+        "comando": "sudo apt install tftpd-hpa",
+        "para": "Servidor TFTP: per aquí viatgen els primers fitxers d'arrencada, el firmware que el PC descarrega abans de poder carregar res més."
+      },
+      {
+        "nombre": "nfs-kernel-server",
+        "comando": "sudo apt install nfs-kernel-server",
+        "para": "Servidor NFS: serveix el sistema complet (SystemRescue descomprimit) per xarxa, perquè el pacient treballi com amb un disc net prestat."
+      },
+      {
+        "nombre": "SystemRescue",
+        "comando": "ISO de systemrescue.org, descomprimida a /srv/nfs/systemrescue",
+        "para": "Les eines de diagnòstic reals: MemTest86+, smartctl, muntatge de discos… Corren al pacient, no a la Pi, i no s'instal·la res a ningú."
+      },
+      {
+        "nombre": "Quadern del taller (Flask)",
+        "comando": "sudo apt install python3-flask",
+        "para": "El web on cada alumne obre la fitxa del pacient, apunta resultats i tanca el cas. Corre a la Pi; els PC de l'aula l'obren al navegador per la IP de la Pi."
+      },
+      {
+        "nombre": "Inventari d'equips",
+        "comando": "mateixa Flask, ruta /inventario",
+        "para": "Cada PC del centre amb la seva fitxa: model, ubicació, historial d'avaries i peces canviades. L'historial es llegeix allà, no al cap de ningú."
+      },
+      {
+        "nombre": "apt-cacher-ng",
+        "comando": "sudo apt install apt-cacher-ng",
+        "para": "Repositori local de programari: quan la classe instal·la programes, la Pi en guarda una còpia a la memòria cau. La segona instal·lació és instantània i no depèn que el centre tingui bona sortida a internet."
+      }
+    ]
+  },
+  "pacientes": [
+    {
+      "id": "torre",
+      "nombre": "Torre de l'aula",
+      "sintoma": "Va lenta i de vegades s'apaga sola",
+      "tag": "clàssic",
+      "res": {
+        "ram": "OK — sense errors",
+        "disk": "MAL — 37 sectors reassignats, 12 pendents (SMART: PRE-FAIL)",
+        "cpu": "OK — estable a plena càrrega",
+        "boot": "OK — detecta el sistema"
+      },
+      "veredicto": "CANVIAR DISC",
+      "accion": "Demanar un SSD SATA de 240-480 GB, clonar el sistema i tornar la torre a l'aula."
+    },
+    {
+      "id": "portatil",
+      "nombre": "Portàtil del professor",
+      "sintoma": "Triga 5 minuts a obrir el correu",
+      "tag": "queixa freqüent",
+      "res": {
+        "ram": "MAL — 14 errors al test 7 (Block Moving)",
+        "disk": "OK — SMART net, 96% de vida",
+        "cpu": "OK — sense throttling tèrmic",
+        "boot": "OK — detecta el sistema"
+      },
+      "veredicto": "CANVIAR MÒDUL RAM",
+      "accion": "Provar cada mòdul per separat per aïllar el defectuós i substituir-lo (DDR4 de segona mà: poc cost)."
+    },
+    {
+      "id": "noarranca",
+      "nombre": "PC que no arrenca",
+      "sintoma": "S'encén i la pantalla es queda en negre",
+      "tag": "difícil sense taller",
+      "res": {
+        "ram": "OK — sense errors",
+        "disk": "OK — SMART net; les DADES estan intactes",
+        "cpu": "OK — arrenca el sistema de xarxa sense problema",
+        "boot": "MAL — no troba sistema: gestor d'arrencada danyat"
+      },
+      "veredicto": "REPARAR ARRENCADA",
+      "accion": "Restaurar el gestor d'arrencada des del sistema de xarxa (boot-repair). Les dades de l'usuari es conserven."
+    }
+  ],
+  "simulador": {
+    "boot": [
+      "$ reiniciant el pacient… (endollat al switch de l'aula, sense pendrive)",
+      "F12 → menú d'arrencada → Network: «PXE del taller»",
+      "El DHCP de la Pi contesta · TFTP li entrega l'arrencada · NFS munta el sistema",
+      "[ OK ] carregant SystemRescue des de la Pi (el disc del pacient no s'usa)",
+      "[ OK ] carregant MemTest86+…",
+      "[ OK ] carregant smartctl i stress-ng…",
+      "Llestos. El pacient s'està examinant a si mateix des de la xarxa."
+    ],
+    "tests": {
+      "ram": {
+        "nombre": "Memòria RAM",
+        "icono": "🧠",
+        "lineas": [
+          "$ memtest — 4 passades, patró complet…",
+          "[Test 1] Address test… OK",
+          "[Test 7] Block moving, cache…",
+          "Resultat: {RESULTADO}"
+        ]
+      },
+      "disk": {
+        "nombre": "Disc (SMART)",
+        "icono": "💾",
+        "lineas": [
+          "$ smartctl -a /dev/sda…",
+          "Vida útil del disc…",
+          "Sectors reassignats i pendents…",
+          "Resultat: {RESULTADO}"
+        ]
+      },
+      "cpu": {
+        "nombre": "CPU i temperatura",
+        "icono": "🔥",
+        "lineas": [
+          "$ stress-ng — CPU al 100% durant 60 s…",
+          "Temperatura màxima…",
+          "Freqüència estable (sense throttling)…",
+          "Resultat: {RESULTADO}"
+        ]
+      },
+      "boot": {
+        "nombre": "Arrencada",
+        "icono": "⚙️",
+        "lineas": [
+          "$ inspeccionant el gestor d'arrencada…",
+          "GPT / EFI: …",
+          "Carregador d'arrencada del sistema:",
+          "Resultat: {RESULTADO}"
+        ]
+      }
+    }
+  },
+  "pruebas": [
+    {
+      "id": "ram",
+      "icono": "🧠",
+      "titulo": "Memòria RAM",
+      "herramienta": "MemTest86+",
+      "que": "Escriu patrons per tota la RAM i els rellegeix. Si un mòdul falla, les dades es corrompen en passar i surten errors.",
+      "lee": "Verd: «sense errors» després de diverses passades. Vermell: nombre d'errors i en quin test ha fallat.",
+      "si_falla": "Un mòdul danyat o mal assentat. Es prova cada mòdul per separat per aïllar el defectuós."
+    },
+    {
+      "id": "disk",
+      "icono": "💾",
+      "titulo": "Disc (SMART)",
+      "herramienta": "smartctl",
+      "que": "Llegeix els comptadors de salut que el mateix disc porta registrant: sectors reassignats, pendents, temperatura, vida útil.",
+      "lee": "Verd: vida alta i sense sectors dolents. Vermell: «PRE-FAIL» amb sectors reassignats o pendents.",
+      "si_falla": "El disc s'està morint: demanar substitució i clonar abans que doni temps a perdre dades."
+    },
+    {
+      "id": "cpu",
+      "icono": "🔥",
+      "titulo": "CPU i temperatura",
+      "herramienta": "stress-ng",
+      "que": "Posa la CPU al 100% i vigila freqüència i temperatura: si es frena (throttling), hi ha calor o ventilador brut.",
+      "lee": "Verd: estable a plena càrrega. Vermell: s'apaga, es penja o la freqüència cau en picat.",
+      "si_falla": "Pasta tèrmica vella, ventilador brut o font justa. Neteja i pasta tèrmica arreglen la majoria."
+    },
+    {
+      "id": "boot",
+      "icono": "⚙️",
+      "titulo": "Arrencada",
+      "herramienta": "SystemRescue + boot tools",
+      "que": "Comprova si el disc té dades i si el gestor d'arrencada del sistema està sencer.",
+      "lee": "Verd: detecta el sistema. Vermell: «no troba sistema» amb el disc i les dades bé.",
+      "si_falla": "Gestor d'arrencada danyat: es restaura des del mateix sistema de xarxa i les dades de l'usuari es conserven."
+    }
+  ],
+  "herramientas": [
+    {
+      "nombre": "SystemRescue",
+      "tipo": "sistema per PXE, lliure",
+      "url": "https://www.system-rescue.org/",
+      "que": "La clau suïssa: el sistema que la Pi entrega per xarxa al pacient i que porta totes les eines a dins. El mateix fitxer ISO serveix per al pla B per USB."
+    },
+    {
+      "nombre": "MemTest86+",
+      "tipo": "inclòs a SystemRescue",
+      "url": "",
+      "que": "Test de memòria RAM per patrons. Estàndard del sector des de fa 20 anys."
+    },
+    {
+      "nombre": "smartctl",
+      "tipo": "inclòs (smartmontools)",
+      "url": "",
+      "que": "Llegeix la salut del disc (SMART): sectors reassignats, temperatura, vida útil."
+    },
+    {
+      "nombre": "GParted + TestDisk",
+      "tipo": "inclosos",
+      "url": "",
+      "que": "Veure el particionament i recuperar taules de partició perdudes sense formatar."
+    },
+    {
+      "nombre": "stress-ng",
+      "tipo": "inclòs",
+      "url": "",
+      "que": "Prova de càrrega de CPU: detecta penjades per calor o alimentació."
+    }
+  ],
+  "material": [
+    {
+      "item": "Raspberry Pi 5 (8 GB)",
+      "precio": "~70 €",
+      "nota": "El servidor: PXE + quadern + inventari + memòria cau de programari. En sobra una de 2 GB si només fos d'arrencada, però els 8 GB donen marge per als serveis."
+    },
+    {
+      "item": "Font oficial + microSD",
+      "precio": "~25 €",
+      "nota": "La microSD porta Raspberry Pi OS Lite. La font oficial no és opcional per a una cosa encesa 24/7."
+    },
+    {
+      "item": "SSD USB de 128 GB",
+      "precio": "~12 €",
+      "nota": "El sistema descomprimit de SystemRescue i el quadern. Més fiable que la microSD per a NFS."
+    },
+    {
+      "item": "Switch petit + cable de xarxa",
+      "precio": "~15 €",
+      "nota": "La xarxa del taller: Pi + pacient, aïllada del DHCP del centre. També pot servir un switch que ja tingui el centre."
+    },
+    {
+      "item": "Pendrive (1 unitat)",
+      "precio": "~5 €",
+      "nota": "Només per al pla B: un PC sense arrencada per xarxa. Es grava a la mateixa Pi quan cal."
+    },
+    {
+      "item": "Monitor i teclat per a la Pi",
+      "precio": "0 €",
+      "nota": "No calen: s'administra per SSH des de qualsevol PC de l'aula."
+    },
+    {
+      "item": "Els PC del centre",
+      "precio": "0 €",
+      "nota": "El material de pràctiques són els equips amb avaria del mateix centre: no se'n compra cap."
+    }
+  ],
+  "fallos": [
+    {
+      "p": "Això pot trencar el PC avariat?",
+      "r": "No per disseny: el diagnòstic sencer corre des de fora del seu disc (el sistema arriba per xarxa), de manera que les seves dades i el seu sistema queden intactes mentre es mesuren. Les úniques escriptures són les que l'alumne decideix a la taula de reparació, mai durant el diagnòstic."
+    },
+    {
+      "p": "I la xarxa del centre?",
+      "r": "No es toca. La Pi no pot ficar un altre servidor DHCP a la xarxa general: usa dnsmasq en mode proxy sobre el switch de l'aula, o un switch petit a part només per al taller. És l'única condició tècnica real del projecte."
+    },
+    {
+      "p": "I per què una Pi i no un PC vell?",
+      "r": "Per a un sol servei, un PC vell val i es pot usar. La Pi aporta: 5 W encesa 24/7 sense ser «el PC de ningú», sempre llesta, i el paquet complet (PXE + quadern + inventari + memòria cau) en una caixa de la mida d'un feix de cartes."
+    },
+    {
+      "p": "Un PC no té arrencada per xarxa",
+      "r": "Pla B: es grava un pendrive amb SystemRescue a la mateixa Pi i aquell pacient arrenca per USB. És el cas excepcional."
+    },
+    {
+      "p": "Un PC no arrenca ni per xarxa ni per USB",
+      "r": "No és problema de programari: és maquinari bàsic (font, RAM, placa) i passa a la taula de muntatge. El desmuntatge també és pràctica del curs."
+    },
+    {
+      "p": "Què passa si alguna cosa surt malament enmig d'una sessió?",
+      "r": "Cada pas té el seu «si no surt»: el pacient no arrenca per xarxa → mirar el menú F12 i el switch; SystemRescue no arriba → revisar dnsmasq/TFTP a la Pi; errors de RAM estranys → reassentar els mòduls i repetir. El quadern guarda què va fallar i com es va resoldre, de manera que el taller millora cada trimestre."
+    }
+  ],
+  "aviso": "El pla està contrastat amb la documentació oficial de cada eina; l'estació encara no s'ha muntat al centre. Preus orientatius de desembre de 2026, sense enviament."
+}

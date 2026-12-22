@@ -1,4 +1,4 @@
-// escena.jsx — ilustración isométrica de la placa (canvas 2D, sin dependencias)
+// escena.tsx — ilustración isométrica de la placa (canvas 2D, sin dependencias)
 // Proyector isométrico propio: cajas y prismas con caras sombreadas, explosión suave
 // ligada al scroll y piezas interactivas: al pasar el puntero (o tocar) se ilumina la
 // pieza y sale su nombre; al tocarla queda fijada.
@@ -25,7 +25,11 @@ const C = {
 };
 
 /* piezas: posición, tamaño, altura, desplazamiento al explotar y radio de toque */
-const PIEZAS = [
+interface Pieza {
+  id: string; nom: string; x: number; z: number; w: number; d: number;
+  h: number; r: number; tipo: string; sube: number; saleX?: number; toque: number;
+}
+const PIEZAS: Pieza[] = [
   { id: 'soc',     nom: 'SoC',      x: 0.05,  z: -0.1,  w: 1.3,  d: 1.3,  h: 0.16, r: 0.14, tipo: 'chip',      sube: 1.7,  toque: 1.15 },
   { id: 'ram',     nom: 'RAM',      x: 1.55,  z: -0.55, w: 0.75, d: 1.0,  h: 0.1,  r: 0.08, tipo: 'chip',      sube: 1.25, toque: 0.9 },
   { id: 'wifi',    nom: 'Wi‑Fi',    x: -2.15, z: -1.15, w: 1.55, d: 1.05, h: 0.12, r: 0.1,  tipo: 'escaparate', sube: 1.0,  toque: 1.1 },
@@ -38,10 +42,10 @@ const PIEZAS = [
 ];
 
 export default function EscenaEstacion() {
-  const raiz = useRef(null);
-  const lienzo = useRef(null);
+  const raiz = useRef<HTMLDivElement>(null);
+  const lienzo = useRef<HTMLCanvasElement>(null);
   const prog = useRef(0);
-  const datos = useRef({ pos: {}, hover: -1, pin: -1, px: 0, py: 0 });
+  const datos = useRef<{ pos: Record<string, number[]>; hover: number; pin: number; px: number; py: number }>({ pos: {}, hover: -1, pin: -1, px: 0, py: 0 });
   const [rotulo, setRotulo] = useState('');
 
   /* progreso 0→1 con el scroll dentro de la portada alta */
@@ -66,13 +70,13 @@ export default function EscenaEstacion() {
     const canvas = lienzo.current;
     if (!canvas) return;
 
-    const mover = (e) => {
+    const mover = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       const d = datos.current;
       d.px = (x / r.width - 0.5) * 2;
       d.py = (y / r.height - 0.5) * 2;
-      let mejor = -1, dist = Infinity;
+      let mejor = '', dist = Infinity;
       for (const q of PIEZAS) {
         const p = d.pos[q.id];
         if (!p) continue;
@@ -83,7 +87,7 @@ export default function EscenaEstacion() {
       if (idx !== d.hover) { d.hover = idx; if (d.pin < 0) setRotulo(idx >= 0 ? PIEZAS[idx].nom : ''); }
     };
     const salir = () => { const d = datos.current; d.hover = -1; d.px = 0; d.py = 0; if (d.pin < 0) setRotulo(''); };
-    const tocar = (e) => {
+    const tocar = (e: PointerEvent) => {
       mover(e);
       const d = datos.current;
       d.pin = d.hover;
@@ -103,19 +107,23 @@ export default function EscenaEstacion() {
 
   useEffect(() => {
     const canvas = lienzo.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const cv: HTMLCanvasElement = canvas;
+    const g: CanvasRenderingContext2D = ctx;
     const calma = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let W = 1, H = 1, S = 30, OX = 0, OY = 0, raf = 0, visible = true;
     let inclinacionX = 0, inclinacionY = 0, vertical = false, oy = 0;
 
     function medir() {
-      const p = canvas.parentElement;
+      const p = cv.parentElement;
+      if (!p) return;
       W = p.clientWidth; H = p.clientHeight;
       const dpr = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
       vertical = W / H < 1;
       if (!vertical) { S = Math.min(W, H) / 19.6; OX = W * 0.735; OY = H * 0.67; oy = OY; }
       else { S = W / 20; OX = W * 0.5; oy = H * 0.86; OY = oy; }
@@ -123,75 +131,75 @@ export default function EscenaEstacion() {
     medir();
     addEventListener('resize', medir);
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.02 });
-    io.observe(canvas);
+    io.observe(cv);
 
     /* proyector isométrico: mundo (x, y arriba, z) → pantalla */
-    function pr(x, y, z) {
+    function pr(x: number, y: number, z: number): [number, number] {
       return [(x - z) * COS * S + OX, (x + z) * SIN * S - y * S + OY];
     }
     /* prisma redondeado por extrusión de capas (caras superior y laterales) */
-    function prisma(cx, cz, w, d, h, y0, colorTop, colorLado, r, sombra = true) {
+    function prisma(cx: number, cz: number, w: number, d: number, h: number, y0: number, colorTop: string, colorLado: string, r: number, sombra = true) {
       const pasos = Math.max(2, Math.ceil(h * 14));
       if (sombra) {
         const [sx, sy] = pr(cx + 0.12, 0.02, cz + 0.1);
-        ctx.save();
-        ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, sx, sy);
-        ctx.fillStyle = C.sombra;
-        ctx.beginPath(); ctx.roundRect(-w / 2, -d / 2, w, d, r + 0.05); ctx.fill();
-        ctx.restore();
+        g.save();
+        g.transform(COS * S, SIN * S, -COS * S, SIN * S, sx, sy);
+        g.fillStyle = C.sombra;
+        g.beginPath(); g.roundRect(-w / 2, -d / 2, w, d, r + 0.05); g.fill();
+        g.restore();
       }
       for (let i = 0; i < pasos; i++) {
         const y = y0 + (h * i) / (pasos - 1);
         const [px, py] = pr(cx, y, cz);
-        ctx.save();
-        ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-        ctx.fillStyle = i === pasos - 1 ? colorTop : colorLado;
-        ctx.beginPath(); ctx.roundRect(-w / 2, -d / 2, w, d, r); ctx.fill();
-        ctx.restore();
+        g.save();
+        g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+        g.fillStyle = i === pasos - 1 ? colorTop : colorLado;
+        g.beginPath(); g.roundRect(-w / 2, -d / 2, w, d, r); g.fill();
+        g.restore();
       }
     }
-    function circuloEnPlano(cx, y, cz, r, color) {
+    function circuloEnPlano(cx: number, y: number, cz: number, r: number, color: string) {
       const [px, py] = pr(cx, y, cz);
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.scale(1, SIN);
-      ctx.beginPath(); ctx.arc(0, 0, r * S * 1.15, 0, Math.PI * 2);
-      ctx.fillStyle = color; ctx.fill();
-      ctx.restore();
+      g.save();
+      g.translate(px, py);
+      g.scale(1, SIN);
+      g.beginPath(); g.arc(0, 0, r * S * 1.15, 0, Math.PI * 2);
+      g.fillStyle = color; g.fill();
+      g.restore();
     }
-    function rectEnPlano(cx, y, cz, w, d, color, r = 0.02) {
+    function rectEnPlano(cx: number, y: number, cz: number, w: number, d: number, color: string, r = 0.02) {
       const [px, py] = pr(cx, y, cz);
-      ctx.save();
-      ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-      ctx.fillStyle = color;
-      ctx.beginPath(); ctx.roundRect(-w / 2, -d / 2, w, d, r); ctx.fill();
-      ctx.restore();
+      g.save();
+      g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+      g.fillStyle = color;
+      g.beginPath(); g.roundRect(-w / 2, -d / 2, w, d, r); g.fill();
+      g.restore();
     }
 
     /* etiqueta flotante sobre la pieza activa */
-    function rotuloPieza(q, x, y, fijada) {
-      ctx.save();
-      ctx.font = '600 ' + Math.max(11, Math.min(13, S * 0.42)) + 'px "IBM Plex Mono", ui-monospace, monospace';
-      const ancho = ctx.measureText(q.nom).width + 26;
+    function rotuloPieza(q: Pieza, x: number, y: number, fijada: boolean) {
+      g.save();
+      g.font = '600 ' + Math.max(11, Math.min(13, S * 0.42)) + 'px "IBM Plex Mono", ui-monospace, monospace';
+      const ancho = g.measureText(q.nom).width + 26;
       const alto = 26;
       let lx = x - ancho / 2, ly = y - alto - 14;
       lx = Math.max(8, Math.min(W - ancho - 8, lx));
       ly = Math.max(8, ly);
-      ctx.fillStyle = fijada ? '#d4633d' : '#173036';
-      ctx.beginPath(); ctx.roundRect(lx, ly, ancho, alto, 13); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x - 5, ly + alto); ctx.lineTo(x + 5, ly + alto); ctx.lineTo(x, ly + alto + 7); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#f6f1e6';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(q.nom, lx + ancho / 2, ly + alto / 2 + 0.5);
-      ctx.restore();
+      g.fillStyle = fijada ? '#d4633d' : '#173036';
+      g.beginPath(); g.roundRect(lx, ly, ancho, alto, 13); g.fill();
+      g.beginPath(); g.moveTo(x - 5, ly + alto); g.lineTo(x + 5, ly + alto); g.lineTo(x, ly + alto + 7); g.closePath(); g.fill();
+      g.fillStyle = '#f6f1e6';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(q.nom, lx + ancho / 2, ly + alto / 2 + 0.5);
+      g.restore();
     }
 
-    function dibujar(t) {
-      ctx.clearRect(0, 0, W, H);
+    function dibujar(t: number) {
+      g.clearRect(0, 0, W, H);
 
       /* en vertical la placa baja en la portada y sube en los capítulos */
       if (vertical) {
-        const sec = canvas.closest('.escena');
+        const sec = cv.closest('.escena');
         if (sec) {
           const r = sec.getBoundingClientRect();
           const i = Math.min(4, Math.max(0, Math.round(-r.top / Math.max(1, r.height / 5))));
@@ -211,38 +219,38 @@ export default function EscenaEstacion() {
       inclinacionX += ((calma ? 0 : d.px * 0.085) - inclinacionX) * 0.06;
       inclinacionY += ((calma ? 0 : d.py * 0.05) - inclinacionY) * 0.06;
 
-      ctx.save();
-      ctx.translate(OX, OY);
-      ctx.rotate(balanceo + inclinacionX);
-      ctx.translate(-OX, -OY);
-      ctx.translate(0, flotar * S + inclinacionY * S);
+      g.save();
+      g.translate(OX, OY);
+      g.rotate(balanceo + inclinacionX);
+      g.translate(-OX, -OY);
+      g.translate(0, flotar * S + inclinacionY * S);
 
       /* sombra de la placa sobre el fondo */
       const [bx, by] = pr(0.15, 0, 0.25);
-      ctx.save();
-      ctx.translate(bx, by + 0.35 * S);
-      ctx.rotate(-0.5);
-      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 5.4 * S);
+      g.save();
+      g.translate(bx, by + 0.35 * S);
+      g.rotate(-0.5);
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, 5.4 * S);
       grad.addColorStop(0, 'rgba(20, 48, 52, .30)');
       grad.addColorStop(0.55, 'rgba(20, 48, 52, .14)');
       grad.addColorStop(1, 'rgba(20, 48, 52, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath(); ctx.ellipse(0, 0, 5.6 * S, 3.2 * S, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      g.fillStyle = grad;
+      g.beginPath(); g.ellipse(0, 0, 5.6 * S, 3.2 * S, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
 
       /* placa PCB: capa inferior oscura + cara superior con degradado */
       prisma(0, 0, 8.4, 5.4, 0.2, 0, '#2e686f', C.placaSombra, 0.34, false);
       {
         const [px, py] = pr(0, 0.202, 0);
-        ctx.save();
-        ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-        const g = ctx.createLinearGradient(-4.2, -2.7, 4.2, 2.7);
-        g.addColorStop(0, C.placaLuz);
-        g.addColorStop(0.55, C.placa);
-        g.addColorStop(1, '#1d4a4f');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.roundRect(-4.2, -2.7, 8.4, 5.4, 0.34); ctx.fill();
-        ctx.restore();
+        g.save();
+        g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+        const grad2 = g.createLinearGradient(-4.2, -2.7, 4.2, 2.7);
+        grad2.addColorStop(0, C.placaLuz);
+        grad2.addColorStop(0.55, C.placa);
+        grad2.addColorStop(1, '#1d4a4f');
+        g.fillStyle = grad2;
+        g.beginPath(); g.roundRect(-4.2, -2.7, 8.4, 5.4, 0.34); g.fill();
+        g.restore();
       }
 
       /* agujeros de montaje */
@@ -266,7 +274,7 @@ export default function EscenaEstacion() {
 
       /* orden de dibujo: de atrás hacia delante */
       const orden = [...PIEZAS].sort((a, b) => (a.z + a.x) - (b.z + b.x));
-      const pos = {};
+      const pos: Record<string, number[]> = {};
 
       for (const q of orden) {
         const lift = e * q.sube;
@@ -277,21 +285,21 @@ export default function EscenaEstacion() {
         if (q.tipo === 'chip') {
           prisma(cx, cz, q.w, q.d, q.h, y0, C.chipLuz, C.chip, q.r);
           const [px, py] = pr(cx, y0 + q.h, cz);
-          ctx.save(); ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-          ctx.fillStyle = q.id === 'soc' ? 'rgba(243,238,225,.14)' : 'rgba(243,238,225,.08)';
-          ctx.beginPath(); ctx.roundRect(-q.w * 0.36, -q.d * 0.36, q.w * 0.72, q.d * 0.72, 0.04); ctx.fill();
+          g.save(); g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+          g.fillStyle = q.id === 'soc' ? 'rgba(243,238,225,.14)' : 'rgba(243,238,225,.08)';
+          g.beginPath(); g.roundRect(-q.w * 0.36, -q.d * 0.36, q.w * 0.72, q.d * 0.72, 0.04); g.fill();
           if (q.id === 'soc') {
-            ctx.fillStyle = 'rgba(243,238,225,.4)';
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.2, -q.d * 0.12, q.w * 0.4, q.d * 0.24, 0.03); ctx.fill();
+            g.fillStyle = 'rgba(243,238,225,.4)';
+            g.beginPath(); g.roundRect(-q.w * 0.2, -q.d * 0.12, q.w * 0.4, q.d * 0.24, 0.03); g.fill();
           }
-          ctx.restore();
+          g.restore();
         } else if (q.tipo === 'escaparate') {
           prisma(cx, cz, q.w, q.d, q.h, y0, C.metal, C.metalSombra, q.r);
           const [px, py] = pr(cx, y0 + q.h, cz);
-          ctx.save(); ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-          ctx.strokeStyle = 'rgba(120,112,96,.35)'; ctx.lineWidth = 0.035;
-          for (let j = -1; j <= 1; j++) { ctx.beginPath(); ctx.moveTo(-q.w * 0.36, j * 0.18); ctx.lineTo(q.w * 0.36, j * 0.18); ctx.stroke(); }
-          ctx.restore();
+          g.save(); g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+          g.strokeStyle = 'rgba(120,112,96,.35)'; g.lineWidth = 0.035;
+          for (let j = -1; j <= 1; j++) { g.beginPath(); g.moveTo(-q.w * 0.36, j * 0.18); g.lineTo(q.w * 0.36, j * 0.18); g.stroke(); }
+          g.restore();
         } else if (q.tipo === 'gpio') {
           prisma(cx, cz, q.w, q.d, q.h, y0, '#243338', '#182327', q.r);
           for (let i = 0; i < 20; i++) {
@@ -303,27 +311,27 @@ export default function EscenaEstacion() {
         } else if (q.tipo === 'puerto') {
           prisma(cx, cz, q.w, q.d, q.h, y0, C.crema, C.cremaSombra, q.r);
           const [px, py] = pr(cx, y0 + q.h, cz);
-          ctx.save(); ctx.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
-          ctx.fillStyle = '#1d2a2e';
+          g.save(); g.transform(COS * S, SIN * S, -COS * S, SIN * S, px, py);
+          g.fillStyle = '#1d2a2e';
           if (q.id === 'usb') {
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.32, -q.d * 0.36, q.w * 0.64, q.d * 0.3, 0.03); ctx.fill();
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.32, q.d * 0.08, q.w * 0.64, q.d * 0.3, 0.03); ctx.fill();
+            g.beginPath(); g.roundRect(-q.w * 0.32, -q.d * 0.36, q.w * 0.64, q.d * 0.3, 0.03); g.fill();
+            g.beginPath(); g.roundRect(-q.w * 0.32, q.d * 0.08, q.w * 0.64, q.d * 0.3, 0.03); g.fill();
           } else if (q.id === 'rj45') {
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.3, -q.d * 0.28, q.w * 0.6, q.d * 0.5, 0.04); ctx.fill();
+            g.beginPath(); g.roundRect(-q.w * 0.3, -q.d * 0.28, q.w * 0.6, q.d * 0.5, 0.04); g.fill();
           } else if (q.id === 'usbc') {
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.3, -q.d * 0.2, q.w * 0.6, q.d * 0.4, 0.06); ctx.fill();
+            g.beginPath(); g.roundRect(-q.w * 0.3, -q.d * 0.2, q.w * 0.6, q.d * 0.4, 0.06); g.fill();
           } else if (q.id === 'microsd') {
-            ctx.fillStyle = '#b8a37d';
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.4, -q.d * 0.35, q.w * 0.8, q.d * 0.7, 0.03); ctx.fill();
+            g.fillStyle = '#b8a37d';
+            g.beginPath(); g.roundRect(-q.w * 0.4, -q.d * 0.35, q.w * 0.8, q.d * 0.7, 0.03); g.fill();
           } else if (q.id === 'hdmi') {
-            ctx.beginPath(); ctx.roundRect(-q.w * 0.3, -q.d * 0.2, q.w * 0.6, q.d * 0.4, 0.02); ctx.fill();
+            g.beginPath(); g.roundRect(-q.w * 0.3, -q.d * 0.2, q.w * 0.6, q.d * 0.4, 0.02); g.fill();
           }
-          ctx.restore();
+          g.restore();
         }
         const [ux, uy] = pr(cx, y0 + q.h, cz);
         pos[q.id] = [ux, uy, S];
       }
-      ctx.restore();
+      g.restore();
 
       // posiciones en pantalla con la inclinación ya aplicada
       datos.current.pos = pos;
@@ -334,26 +342,26 @@ export default function EscenaEstacion() {
         const q = PIEZAS[activo];
         const pp = pos[q.id];
         if (pp) {
-          ctx.save();
-          ctx.strokeStyle = d.pin >= 0 ? '#d4633d' : 'rgba(212,99,61,.85)';
-          ctx.lineWidth = 2.5;
-          ctx.setLineDash(d.pin >= 0 ? [] : [5, 5]);
-          ctx.beginPath();
-          ctx.ellipse(pp[0], pp[1] + q.h * S * 0.4, (q.w * 0.62) * S, (q.d * 0.62) * S * SIN, -0.5, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+          g.save();
+          g.strokeStyle = d.pin >= 0 ? '#d4633d' : 'rgba(212,99,61,.85)';
+          g.lineWidth = 2.5;
+          g.setLineDash(d.pin >= 0 ? [] : [5, 5]);
+          g.beginPath();
+          g.ellipse(pp[0], pp[1] + q.h * S * 0.4, (q.w * 0.62) * S, (q.d * 0.62) * S * SIN, -0.5, 0, Math.PI * 2);
+          g.stroke();
+          g.restore();
           rotuloPieza(q, pp[0], pp[1] - q.h * S * 0.1, d.pin >= 0);
         }
       }
     }
 
-    function animar(t) {
+    function animar(t: number) {
       raf = requestAnimationFrame(animar);
       if (!visible) return;
       dibujar(t);
     }
     if (calma) dibujar(0); else animar(performance.now());
-    canvas.classList.add('lista');
+    cv.classList.add('lista');
 
     return () => {
       cancelAnimationFrame(raf); io.disconnect();
