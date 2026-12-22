@@ -9,8 +9,8 @@ contenido en `data.json` + GitHub Pages), con diseño y contenido propios.
 ## Estructura
 
 - `fuente/src/data.json` / `data.ca.json` — TODO el contenido en castellano y catalán
-  (piezas, flujo por red, programas de la Pi, pruebas, pacientes del simulador,
-  material, fallos). Editar aquí, no en el código.
+  (piezas, flujo por red, programas de la Pi, montaje paso a paso, pruebas,
+  pacientes del simulador, material, fallos). Editar aquí, no en el código.
 - `fuente/src/app.tsx` — pinta los datos, anima (motion) y hace interactivas las secciones.
 - `fuente/src/escena.tsx` — la placa isométrica del servidor que se desmonta con el scroll (canvas 2D, carga diferida).
 - `fuente/src/simulador-logica.ts` — máquina de estados pura del simulador (con tests).
@@ -50,6 +50,9 @@ La web queda en `https://eydermoises94-pixel.github.io/estacion-diagnostico-web/
 
 ## Estado
 
+- Montaje paso a paso desde cero (Pi, SSD, PXE proxy + TFTP, SystemRescue por
+  NFS, menú de arranque, cuaderno Flask y primera prueba), con comandos,
+  tiempos y verificación de cada paso, en castellano y catalán.
 - Simulador completo (paciente → arranque PXE → pruebas → informe con veredicto),
   informe descargable en PDF (impresión de solo la ficha), FAQ y aviso honesto al pie.
 - Bilingüe es/ca con selector en la barra (se recuerda la elección).
