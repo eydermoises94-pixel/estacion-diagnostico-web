@@ -29,6 +29,10 @@
       "txt": "La Pi"
     },
     {
+      "id": "montaje",
+      "txt": "Muntatge"
+    },
+    {
       "id": "material",
       "txt": "Material"
     },
@@ -142,6 +146,80 @@
         "nombre": "apt-cacher-ng",
         "comando": "sudo apt install apt-cacher-ng",
         "para": "Repositori local de programari: quan la classe instal·la programes, la Pi en guarda una còpia a la memòria cau. La segona instal·lació és instantània i no depèn que el centre tingui bona sortida a internet."
+      }
+    ]
+  },
+  "montaje": {
+    "titulo": "Muntatge pas a pas",
+    "intro": "De la caixa a la primera prova: així es munta l'estació des de zero, en ordre. Cada pas diu quant triga, quines ordres executar a la Pi (per SSH) i com saber si ha sortit bé abans de seguir. En total, una tarda tranquil·la: unes 2 h 30 min amb les descàrregues.",
+    "avisos": [
+      "La Pi no reparteix adreces IP: dnsmasq va en mode proxy i només afegeix la informació d'arrencada. El DHCP del centre no es toca. L'única excepció és el switch totalment aïllat del pas 3, i només perquè aquest switch no està connectat a la xarxa del centre.",
+      "El disc del pacient no es toca durant el diagnòstic: SystemRescue corre des de la xarxa i les proves d'aquesta guia són de només lectura (SMART, RAM, temperatura). Res de muntar en escriptura ni formatar sense decidir-ho abans a la taula de reparació.",
+      "Abans de formatar l'SSD (pas 2) i de fixar la IP (pas 1), comprova dues vegades quin disc i quina xarxa estàs tocant. Són els dos únics passos que poden fer mal si es fan a cegues."
+    ],
+    "pasos": [
+      {
+        "n": 1,
+        "titulo": "Preparar la Raspberry Pi",
+        "tiempo": "20 min",
+        "txt": "Grava la microSD amb Raspberry Pi Imager: sistema «Raspberry Pi OS Lite (64-bit)», i als ajustos previs posa nom «estacion», un usuari (aquí «taller») amb contrasenya, activa SSH i deixa el Wi-Fi apagat: l'estació va per cable. Posa la targeta, endolla la Pi al switch del taller i entra per SSH des d'un PC de l'aula. Després actualitza-ho tot i fixa la IP de la Pi a la xarxa del taller (als exemples, 192.168.50.10). Si el switch va connectat a la xarxa del centre, aquesta IP te l'ha de donar o reservar informàtica del centre: no te la inventis.",
+        "codigo": "# Des del PC de l'aula (la Pi ja endollada al switch):\nssh taller@estacion.local\n\n# Ja dins de la Pi:\nsudo apt update && sudo apt full-upgrade -y\n\n# IP fixa a la xarxa del taller (ajusta el nom\n# de la connexió si nmcli con show en diu un altre):\nnmcli con show\nsudo nmcli con mod \"Wired connection 1\" \\\n  ipv4.method manual \\\n  ipv4.addresses 192.168.50.10/24 \\\n  ipv4.gateway \"\" ipv4.dns \"\"\nsudo nmcli con up \"Wired connection 1\"\nip -br a",
+        "bien": "Entres per SSH sense teclat ni pantalla a la Pi, i «ip -br a» mostra eth0 amb 192.168.50.10/24.",
+        "mal": "Si estacion.local no respon, mira al router/switch quina IP ha agafat la Pi i entra per aquesta IP. Si la IP fixa et deixa fora, torna a entrar per la IP antiga i revisa el nom de la connexió amb «nmcli con show»."
+      },
+      {
+        "n": 2,
+        "titulo": "SSD USB i estructura de carpetes",
+        "tiempo": "15 min",
+        "txt": "L'SSD USB guarda el pesat: l'arrencada per TFTP, SystemRescue servit per NFS i el quadern. Formatar-lo l'esborra sencer, així que primer identifica el disc amb lsblk (l'SSD, no la microSD) i només llavors crea el sistema de fitxers. Es munta a /srv mitjançant el seu UUID, perquè el muntatge sobrevisqui als reinicis, i a dins es crea l'estructura que fan servir els passos següents.",
+        "codigo": "lsblk            # localitza l'SSD (p. ex. sda)\nsudo mkfs.ext4 -L ESTACION /dev/sda1   # esborra l'SSD!\nsudo mkdir -p /srv\nsudo blkid /dev/sda1   # copia l'UUID que surti\necho 'UUID=L-UUID-DE-DALT /srv ext4 defaults,nofail 0 2' \\\n  | sudo tee -a /etc/fstab\nsudo mount -a\nsudo mkdir -p /srv/tftp/pxelinux.cfg \\\n              /srv/nfs/systemrescue \\\n              /srv/cuaderno\ndf -h /srv && ls /srv",
+        "bien": "«df -h /srv» mostra l'SSD muntat a /srv i existeixen les carpetes tftp, nfs i cuaderno. Després de reiniciar la Pi, /srv continua muntat.",
+        "mal": "Si mount -a falla, gairebé segur que és l'UUID mal copiat a /etc/fstab: compara'l amb «sudo blkid». Si l'SSD apareix com a sdb, fes servir aquest nom a totes les ordres."
+      },
+      {
+        "n": 3,
+        "titulo": "Servidor PXE: dnsmasq en mode proxy + TFTP",
+        "tiempo": "25 min",
+        "txt": "Instal·la els serveis d'arrencada i deixa'ls configurats. dnsmasq va en mode proxy: no reparteix IP (això ho continua fent el DHCP que ja hi hagi a la xarxa) i només contesta als PC que demanen arrencar per xarxa, assenyalant-los la Pi i el fitxer d'arrencada segons siguin BIOS (pxelinux.0) o UEFI (syslinux.efi). tftpd-hpa serveix aquests fitxers des de /srv/tftp. Si el teu switch està totalment aïllat i en aquella xarxa no hi ha cap DHCP, el pacient no rebria IP: només en aquest cas, substitueix la línia «proxy» pel rang comentat. Mai activis aquest rang amb el switch connectat a la xarxa del centre.",
+        "codigo": "sudo apt install -y dnsmasq tftpd-hpa \\\n  nfs-kernel-server pxelinux syslinux-efi\n\n# /etc/dnsmasq.d/estacion.conf\ninterface=eth0\nbind-interfaces\nport=0\nlog-dhcp\ndhcp-range=192.168.50.0,proxy\n# NOMÉS si el switch està aïllat i sense DHCP:\n# dhcp-range=192.168.50.100,192.168.50.150,12h\npxe-service=x86PC,\"Estacion de Diagnostico\",pxelinux.0\npxe-service=X86-64_EFI,\"Estacion de Diagnostico\",syslinux.efi\n\n# /etc/default/tftpd-hpa\nTFTP_DIRECTORY=\"/srv/tftp\"\nTFTP_OPTIONS=\"--secure\"\n\nsudo systemctl enable --now dnsmasq tftpd-hpa\nsudo systemctl restart dnsmasq tftpd-hpa\nss -lunp | grep -E ':(67|69) '",
+        "bien": "dnsmasq i tftpd-hpa queden actius i «ss» mostra els ports UDP 67 i 69 escoltant. A «journalctl -u dnsmasq» no hi ha errors de configuració.",
+        "mal": "Si dnsmasq no arrenca, l'error sol ser en una línia d'estacion.conf: «journalctl -u dnsmasq -n 20» diu quina. Si el pacient no rep resposta PXE, comprova que Pi i pacient són al mateix switch i que la IP de la Pi és la del pas 1."
+      },
+      {
+        "n": 4,
+        "titulo": "SystemRescue per NFS",
+        "tiempo": "20 min",
+        "txt": "Descarrega la ISO de SystemRescue des de system-rescue.org (substitueix X.YZ per la versió vigent) i verifica la seva suma SHA256 amb la publicada al web: és el sistema que executaran tots els pacients, convé que sigui l'autèntic. Es munta la ISO i es copia la seva carpeta sysresccd a l'SSD; NFS la serveix en només lectura a la xarxa del taller. L'arrencada (kernel i initramfs) va a més a /srv/tftp, perquè és el primer que el pacient descarrega.",
+        "codigo": "cd /srv/nfs\nsudo wget https://www.system-rescue.org/releases/X.YZ/systemrescue-X.YZ-amd64.iso\nsha256sum systemrescue-*.iso   # compara amb el web\nsudo mkdir -p /mnt/iso\nsudo mount -o loop systemrescue-*.iso /mnt/iso\nsudo cp -a /mnt/iso/sysresccd /srv/nfs/systemrescue/\nsudo mkdir -p /srv/tftp/sysresccd/boot/x86_64\nsudo cp /mnt/iso/sysresccd/boot/x86_64/vmlinuz \\\n        /mnt/iso/sysresccd/boot/x86_64/sysresccd.img \\\n        /srv/tftp/sysresccd/boot/x86_64/\nsudo cp /mnt/iso/sysresccd/boot/*_ucode.img \\\n        /srv/tftp/sysresccd/boot/\nsudo umount /mnt/iso\n\n# /etc/exports (una línia):\n/srv/nfs/systemrescue 192.168.50.0/24(ro,sync,no_subtree_check)\n\nsudo exportfs -ra && sudo exportfs -v",
+        "bien": "La suma SHA256 coincideix amb la del web i «exportfs -v» llista /srv/nfs/systemrescue en només lectura per a 192.168.50.0/24.",
+        "mal": "Si la suma no coincideix, esborra la ISO i descarrega-la de nou: no la facis servir. Si exportfs protesta, revisa que la ruta d'/etc/exports existeix tal qual i que no falta el salt de línia final."
+      },
+      {
+        "n": 5,
+        "titulo": "Menú d'arrencada PXE",
+        "tiempo": "15 min",
+        "txt": "Copia els carregadors d'arrencada a l'arrel TFTP (BIOS i UEFI) i crea el menú que veurà el pacient: una entrada que carrega el kernel de SystemRescue per TFTP i munta la resta del sistema per NFS des de la Pi, sense tocar el seu disc. El paràmetre archiso_nfs_srv apunta a la carpeta exportada al pas 4; si vas canviar la IP de la Pi, canvia-la també aquí.",
+        "codigo": "sudo cp /usr/lib/PXELINUX/pxelinux.0 /srv/tftp/\nsudo cp /usr/lib/syslinux/modules/bios/{ldlinux,menu,libutil}.c32 /srv/tftp/\nsudo cp /usr/lib/SYSLINUX.EFI/efi64/syslinux.efi /srv/tftp/\nsudo cp /usr/lib/syslinux/modules/efi64/{ldlinux.e64,menu.c32,libutil.c32} /srv/tftp/\n\n# /srv/tftp/pxelinux.cfg/default\nDEFAULT menu.c32\nPROMPT 0\nTIMEOUT 100\nMENU TITLE Estacion de Diagnostico\nLABEL systemrescue\n  MENU LABEL SystemRescue (diagnostic per xarxa)\n  LINUX sysresccd/boot/x86_64/vmlinuz\n  INITRD sysresccd/boot/intel_ucode.img,sysresccd/boot/amd_ucode.img,sysresccd/boot/x86_64/sysresccd.img\n  APPEND archisobasedir=sysresccd archiso_nfs_srv=192.168.50.10:/srv/nfs/systemrescue checksum\n  SYSAPPEND 3\nLABEL local\n  MENU LABEL Arrencar des del disc local\n  LOCALBOOT 0\n\nls -R /srv/tftp | head -30",
+        "bien": "A /srv/tftp hi ha pxelinux.0, syslinux.efi, els mòduls .c32, pxelinux.cfg/default i la carpeta sysresccd amb kernel i initramfs.",
+        "mal": "Si en arrencar el pacient surt «Failed to load ldlinux.c32», falta algun mòdul de la còpia o és a la carpeta equivocada: tot va a l'arrel de /srv/tftp, sense subcarpetes. En UEFI, si el menú ni apareix, desactiva Secure Boot en aquell PC: syslinux.efi no va signat."
+      },
+      {
+        "n": 6,
+        "titulo": "Quadern web i informe a la Pi",
+        "tiempo": "30 min",
+        "txt": "El quadern és el web on s'obre la fitxa de cada pacient i es tanca el cas amb el seu informe. És una aplicació Flask mínima amb base de dades SQLite a l'SSD, servida per systemd perquè arrenqui sola amb la Pi. L'esquelet de sota ja guarda fitxes i llista l'inventari; a sobre s'hi afegeixen els camps de cada prova (RAM, disc, CPU, arrencada) i el veredicte. De propina, apt-cacher-ng deixa la memòria cau de programari que descriu la guia.",
+        "codigo": "sudo apt install -y python3-flask apt-cacher-ng\n\n# /srv/cuaderno/app.py (esquelet)\nfrom flask import Flask, request, redirect\nimport sqlite3\napp = Flask(__name__)\nDB = '/srv/cuaderno/cuaderno.db'\ndef db():\n    c = sqlite3.connect(DB)\n    c.execute('CREATE TABLE IF NOT EXISTS fichas'\n      '(id INTEGER PRIMARY KEY, equipo TEXT,'\n      ' sintoma TEXT, resultado TEXT, veredicto TEXT)')\n    return c\n@app.route('/')\ndef indice():\n    filas = db().execute('SELECT * FROM fichas').fetchall()\n    return '<h1>Quadern del taller</h1>' + ''.join(\n      f'<p>{f[1]} — {f[2]} → {f[4]}</p>' for f in filas)\n@app.route('/inventario')\ndef inventario():\n    return '<h1>Inventari d\\'equips</h1>'\nif __name__ == '__main__':\n    app.run(host='0.0.0.0', port=8080)\n\n# /etc/systemd/system/cuaderno.service\n[Unit]\nDescription=Cuaderno del taller\nAfter=network.target\n[Service]\nExecStart=/usr/bin/python3 /srv/cuaderno/app.py\nRestart=on-failure\n[Install]\nWantedBy=multi-user.target\n\nsudo systemctl enable --now cuaderno\ncurl -s http://192.168.50.10:8080/ | head",
+        "bien": "«curl» torna l'HTML del quadern i el web s'obre al navegador d'un PC de l'aula a http://192.168.50.10:8080/ . Després de reiniciar la Pi, el quadern torna sol.",
+        "mal": "Si curl no respon, mira «journalctl -u cuaderno -n 20»: sol ser un error de sintaxi a app.py o que el port 8080 ja està ocupat. La base de dades es crea sola a la primera visita."
+      },
+      {
+        "n": 7,
+        "titulo": "Primera prova amb un PC pacient",
+        "tiempo": "20 min",
+        "txt": "El moment de la veritat, amb un PC que no importi (o amb el primer pacient de debò: el seu disc no es toca). Endolla'l per cable al switch del taller, encén-lo amb F12 (o F8, segons la marca), tria «Network/PXE» i selecciona SystemRescue al menú. Quan carregui, fes la primera lectura de només lectura i obre la seva fitxa al quadern. Si això funciona, l'estació està muntada: la resta ja és el flux d'ús d'aquesta guia.",
+        "codigo": "# Al pacient, ja dins de SystemRescue:\nlsblk                 # es veu el seu disc, sense muntar\nsudo smartctl -a /dev/sda | head -30\nfree -h && uname -a\n\n# A la Pi, mentre arrenca (una altra terminal SSH):\nsudo journalctl -u dnsmasq -f",
+        "bien": "El pacient mostra el menú «Estacion de Diagnostico», carrega SystemRescue des de la xarxa en 1-2 minuts, smartctl llegeix la salut del seu disc sense muntar-lo i al log de dnsmasq es veu la seva petició PXE contestada per la Pi.",
+        "mal": "Sense menú: revisa cable, mateix switch i que l'arrencada per xarxa està activada a la BIOS/UEFI (i Secure Boot desactivat en UEFI). Menú sí però SystemRescue no carrega: mira el log de dnsmasq i comprova «exportfs -v» i la IP d'archiso_nfs_srv al menú. Carrega però no veu el disc: prova amb un altre cable SATA/port; això ja és avaria del pacient, no de l'estació."
       }
     ]
   },

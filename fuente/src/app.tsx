@@ -704,7 +704,55 @@ function Pi({ programas, t }: { programas: Datos['programas']; t: Textos }) {
   );
 }
 
-/* ── 5 · material y costes ── */
+/* ── 5 · montaje paso a paso ── */
+function BloqueCodigo({ codigo, t }: { codigo: string; t: Textos }) {
+  const [copiado, setCopiado] = useState(false);
+  const copiar = () => {
+    navigator.clipboard?.writeText(codigo).then(() => {
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 1800);
+    }).catch(() => {});
+  };
+  return (
+    <div className="codigo">
+      <button type="button" className="copiar no-print" onClick={copiar} aria-live="polite">
+        {copiado ? t.copiado : t.copiar}
+      </button>
+      <pre tabIndex={0}><code>{codigo}</code></pre>
+    </div>
+  );
+}
+
+function Montaje({ montaje, t }: { montaje: Datos['montaje']; t: Textos }) {
+  return (
+    <>
+      <div className="montaje-avisos" role="note">
+        {montaje.avisos.map((a, i) => <p key={i}><span aria-hidden="true">⚠</span> {a}</p>)}
+      </div>
+      <ol className="montaje-pasos">
+        {montaje.pasos.map(p => (
+          <motion.li className="montaje-paso" key={p.n}
+            initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-6% 0px' }}
+            transition={{ duration: 0.45 }}>
+            <div className="montaje-cab">
+              <span className="montaje-n" aria-hidden="true">{String(p.n).padStart(2, '0')}</span>
+              <h3>{p.titulo}</h3>
+              <span className="montaje-tiempo">{p.tiempo}</span>
+            </div>
+            <p className="montaje-txt">{p.txt}</p>
+            <BloqueCodigo codigo={p.codigo} t={t} />
+            <div className="montaje-check">
+              <p className="bien"><b>✓ {t.montajeBien}:</b> {p.bien}</p>
+              <p className="mal"><b>✗ {t.montajeMal}:</b> {p.mal}</p>
+            </div>
+          </motion.li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+/* ── 6 · material y costes ── */
 function Material({ material, t }: { material: Datos['material']; t: Textos }) {
   return (
     <>
@@ -732,7 +780,7 @@ function Material({ material, t }: { material: Datos['material']; t: Textos }) {
   );
 }
 
-/* ── 6 · preguntas que salen cuando se intenta de verdad ── */
+/* ── 7 · preguntas que salen cuando se intenta de verdad ── */
 function Fallos({ fallos }: { fallos: Datos['fallos'] }) {
   const [abierta, setAbierta] = useState(0);
   return (
@@ -838,15 +886,22 @@ export function App() {
         <Pi programas={datos.programas} t={t} />
       </section>
 
+      <section className="band seccion salvia" id="montaje">
+        <p className="rot"><span>05</span> {t.rotMontaje}</p>
+        <h2>{datos.montaje.titulo}</h2>
+        <p className="sm">{datos.montaje.intro}</p>
+        <Montaje montaje={datos.montaje} t={t} />
+      </section>
+
       <section className="band seccion crema" id="material">
-        <p className="rot"><span>05</span> {t.rotMaterial}</p>
+        <p className="rot"><span>06</span> {t.rotMaterial}</p>
         <h2>{t.materialTitulo}</h2>
         <p className="sm">{t.materialSm(datos.meta.fecha)}</p>
         <Material material={datos.material} t={t} />
       </section>
 
       <section className="band seccion papel" id="fallos">
-        <p className="rot"><span>06</span> {t.rotFallos}</p>
+        <p className="rot"><span>07</span> {t.rotFallos}</p>
         <h2>{t.fallosTitulo}</h2>
         <p className="sm">{t.fallosSm}</p>
         <Fallos fallos={datos.fallos} />

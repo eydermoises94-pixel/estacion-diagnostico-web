@@ -16,6 +16,10 @@ export interface Datos {
     base: { nombre: string; comando: string; para: string };
     items: { nombre: string; comando: string; para: string }[];
   };
+  montaje: {
+    titulo: string; intro: string; avisos: string[];
+    pasos: { n: number; titulo: string; tiempo: string; txt: string; codigo: string; bien: string; mal: string }[];
+  };
   pacientes: Paciente[];
   simulador: {
     boot: string[];
