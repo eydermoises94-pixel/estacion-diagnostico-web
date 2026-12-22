@@ -211,9 +211,9 @@ export default function EscenaEstacion() {
 
       const p = calma ? 0 : prog.current;
       const k = Math.min(1, Math.max(0, (p - 0.08) / 0.78));
-      const e = k * k * (3 - 2 * k);
-      const flotar = calma ? 0 : Math.sin(t / 1400) * 0.06;
-      const balanceo = calma ? -0.26 : -0.26 + Math.sin(t / 2600) * 0.035;
+      const e = Math.min(1, k * k * (3 - 2 * k) + (calma ? 0 : 0.10 + Math.sin(t / 1800) * 0.05));
+      const flotar = calma ? 0 : Math.sin(t / 1100) * 0.14;
+      const balanceo = calma ? -0.26 : -0.26 + Math.sin(t / 2200) * 0.07;
 
       const d = datos.current;
       inclinacionX += ((calma ? 0 : d.px * 0.085) - inclinacionX) * 0.06;

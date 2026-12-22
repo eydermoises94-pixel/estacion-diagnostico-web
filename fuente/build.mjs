@@ -99,13 +99,14 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const esNavegacion = e.request.mode === 'navigate' || /\/(index\.html)?$/.test(new URL(e.request.url).pathname);
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(enCache => {
       const red = fetch(e.request).then(r => {
         if (r.ok) { const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); }
         return r;
       }).catch(() => enCache || caches.match('index.html'));
-      return enCache || red;
+      return esNavegacion ? red : (enCache || red);
     })
   );
 });
