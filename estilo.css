@@ -462,8 +462,26 @@ code{font:500 .86em/1.6 var(--mono);background:rgba(20,54,59,.08);padding:2px 7p
   .cinta-tira{animation:none}
   .pista-abajo{display:none}
 }
+/* ── mejoras: salto al contenido, selector de idioma, propuesta de valor ── */
+.saltar{position:fixed;left:16px;top:-64px;z-index:80;padding:10px 16px;border-radius:99px;background:var(--petroleo,#173036);color:#f6f1e6;font:600 13px var(--mono);text-decoration:none;transition:top .2s ease}
+.saltar:focus{top:12px}
+.idiomas{display:flex;gap:2px;margin-left:auto;border:1px solid rgba(20,54,59,.25);border-radius:99px;padding:2px}
+.idiomas button{border:0;background:transparent;cursor:pointer;padding:4px 10px;border-radius:99px;font:600 12px var(--mono);color:inherit;opacity:.65}
+.idiomas button.on{background:var(--coral,#d4633d);color:#fff;opacity:1}
+.propuesta{display:flex;flex-wrap:wrap;gap:8px 20px;margin:18px 0 0;padding:0;list-style:none;font:500 13px var(--mono);color:var(--petroleo,#173036)}
+.propuesta li{display:flex;align-items:center;gap:7px}
+.propuesta li span{color:var(--coral,#d4633d);font-weight:700}
+.inf-fecha{margin:4px 0 0;font:500 12px var(--mono);opacity:.7}
+.inf-botones{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+@media(max-width:700px){.idiomas{margin-left:0}}
 @media print{
-  .barra,.cinta,.rail,.pista-abajo,.toca,.sim,.bot,.hecho,.ojo-tag,.prog-n{display:none!important}
+  .barra,.cinta,.rail,.pista-abajo,.toca,.sim,.bot,.hecho,.ojo-tag,.prog-n,.saltar,.idiomas,.no-print{display:none!important}
+  /* PDF del informe: solo la ficha del simulador */
+  body.solo-informe *{visibility:hidden}
+  body.solo-informe .sim{display:block!important}
+  body.solo-informe .sim-inf,body.solo-informe .sim-inf *{visibility:visible}
+  body.solo-informe .sim-inf{position:absolute;inset:0 auto auto 0;width:100%;box-shadow:none;background:#fff;color:#000}
+  body.solo-informe .no-print{display:none!important}
   body{background:#fff;color:#000;font-size:11pt}
   .band{padding:0}
   .escena,.seccion{padding:0 0 18pt}
