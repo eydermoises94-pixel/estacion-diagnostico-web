@@ -113,4 +113,18 @@ test('los datos en catalán tienen la misma estructura que en castellano', () =>
       assert.match(p.res[id], /^(OK|MAL) — /, `${p.id}/${id} conserva el prefijo OK/MAL`);
     }
   }
+  // Montaje paso a paso: misma estructura y pasos completos en es/ca
+  assert.deepEqual(datosCa.nav.map(n => n.id), datos.nav.map(n => n.id));
+  assert.ok(datos.nav.some(n => n.id === 'montaje'));
+  assert.equal(datosCa.montaje.pasos.length, datos.montaje.pasos.length);
+  assert.equal(datos.montaje.pasos.length, 7);
+  assert.equal(datosCa.montaje.avisos.length, datos.montaje.avisos.length);
+  for (const [i, p] of datos.montaje.pasos.entries()) {
+    assert.deepEqual(Object.keys(datosCa.montaje.pasos[i]).sort(), Object.keys(p).sort());
+    assert.equal(p.n, i + 1);
+    for (const campo of ['titulo', 'tiempo', 'txt', 'codigo', 'bien', 'mal']) {
+      assert.ok(p[campo].length > 0, `montaje es paso ${p.n}: ${campo} no vacío`);
+      assert.ok(datosCa.montaje.pasos[i][campo].length > 0, `montaje ca paso ${p.n}: ${campo} no vacío`);
+    }
+  }
 });

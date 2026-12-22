@@ -541,3 +541,38 @@ body{font-size:19.5px;line-height:1.7;font-weight:450}
 }
 @media(prefers-reduced-motion:reduce){.lt{animation:none}}
 @media print{.pz{background:#fff;box-shadow:none}.propuesta li{box-shadow:none}}
+
+/* ── montaje paso a paso: tarjetas sólidas, código legible en móvil ── */
+.montaje-avisos{margin-top:30px;background:#fff3e8;border:1.5px solid rgba(212,99,61,.45);border-radius:var(--r);padding:22px 26px 8px}
+.montaje-avisos p{font-size:17px;line-height:1.6;font-weight:500;color:var(--tinta2);max-width:78ch}
+.montaje-avisos span{color:var(--coral-osc);font-weight:800;margin-right:6px}
+.montaje-pasos{margin:26px 0 0;padding:0;list-style:none;display:grid;gap:20px}
+.montaje-paso{background:#fffdf8;border:1px solid rgba(20,54,59,.22);border-radius:var(--r);padding:28px 30px;box-shadow:var(--sombra-suave)}
+.montaje-cab{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.montaje-n{font:800 44px/1 var(--sans);font-stretch:78%;letter-spacing:-.05em;color:var(--coral)}
+.montaje-cab h3{flex:1 1 220px;font-size:clamp(22px,2.6vw,30px)}
+.montaje-tiempo{flex:none;font:700 14px var(--mono);color:var(--petroleo);background:var(--menta);border-radius:99px;padding:7px 14px}
+.montaje-txt{margin-top:14px;font-size:18px;line-height:1.65;font-weight:500;color:var(--tinta2);max-width:76ch}
+.codigo{position:relative;margin-top:18px}
+.codigo pre{margin:0;background:var(--profundo);color:#e8f0ec;border-radius:var(--r-s);padding:20px 22px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.codigo code{font:500 15px/1.65 var(--mono);background:none;padding:0;border-radius:0;color:inherit;overflow-wrap:normal;white-space:pre}
+.copiar{position:absolute;top:10px;right:10px;z-index:1;border:1px solid rgba(232,240,236,.4);background:rgba(14,37,41,.85);color:#e8f0ec;border-radius:99px;padding:7px 15px;font:700 13.5px var(--sans);min-height:36px}
+.copiar:hover{background:var(--coral);border-color:var(--coral)}
+.montaje-check{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.montaje-check p{margin:0;font-size:16.5px;line-height:1.6;font-weight:500;border-radius:var(--r-s);padding:16px 18px;max-width:none}
+.montaje-check .bien{background:#edf4ee;border:1px solid rgba(47,143,107,.4);color:var(--tinta2)}
+.montaje-check .bien b{color:#1f6b4d}
+.montaje-check .mal{background:#fdf0e9;border:1px solid rgba(212,99,61,.4);color:var(--tinta2)}
+.montaje-check .mal b{color:var(--coral-osc)}
+@media(max-width:900px){
+  .montaje-paso{padding:22px 18px}
+  .montaje-avisos{padding:18px 18px 4px}
+  .montaje-avisos p{font-size:16.5px}
+  .montaje-txt{font-size:17.5px}
+  .montaje-n{font-size:36px}
+  .codigo pre{padding:16px}
+  .codigo code{font-size:14.5px}
+  .montaje-check{grid-template-columns:minmax(0,1fr)}
+  .montaje-check p{font-size:16px}
+}
+@media print{.montaje-paso,.montaje-avisos{box-shadow:none;break-inside:avoid}.codigo pre{background:#fff;color:#000;border:1px solid #999}}

@@ -44,6 +44,8 @@ const TEXTOS_ES = {
     cadena: [['PC paciente', 'arranca en red'], ['DHCP', 'dnsmasq'], ['TFTP', 'tftpd-hpa'], ['NFS', 'nfs-kernel-server'], ['SystemRescue', 'corriendo en el paciente']],
     placaTitulo: 'La placa, pieza a pieza', verPlaca: 'Ver la placa en la portada ↑',
     piezasPi: [['SoC', 'El cerebro'], ['RAM', 'Memoria del sistema'], ['microSD', 'Raspberry Pi OS Lite'], ['USB', 'SSD de 128 GB'], ['Ethernet', 'Al switch del aula'], ['USB‑C', 'La fuente oficial'], ['Wi‑Fi', 'Antena integrada'], ['GPIO', '40 pines de entrada y salida'], ['HDMI', 'No hace falta: se va por SSH']],
+    rotMontaje: 'Desde cero', montajeBien: 'Si va bien', montajeMal: 'Si falla',
+    copiar: 'Copiar', copiado: 'Copiado ✓',
     rotMaterial: 'Presupuesto', materialTitulo: 'Material y costes',
     materialSm: (fecha: string) => `Precios orientativos de ${fecha}, sin envío.`,
     materialTres: [
@@ -99,6 +101,8 @@ const TEXTOS_CA: Textos = {
     cadena: [['PC pacient', 'arrenca en xarxa'], ['DHCP', 'dnsmasq'], ['TFTP', 'tftpd-hpa'], ['NFS', 'nfs-kernel-server'], ['SystemRescue', 'corrent al pacient']],
     placaTitulo: 'La placa, peça a peça', verPlaca: 'Veure la placa a la portada ↑',
     piezasPi: [['SoC', 'El cervell'], ['RAM', 'Memòria del sistema'], ['microSD', 'Raspberry Pi OS Lite'], ['USB', 'SSD de 128 GB'], ['Ethernet', "Al switch de l'aula"], ['USB‑C', "La font oficial"], ['Wi‑Fi', 'Antena integrada'], ['GPIO', "40 pins d'entrada i sortida"], ['HDMI', 'No cal: es va per SSH']],
+    rotMontaje: 'Des de zero', montajeBien: 'Si va bé', montajeMal: 'Si falla',
+    copiar: 'Copia', copiado: 'Copiat ✓',
     rotMaterial: 'Pressupost', materialTitulo: 'Material i costos',
     materialSm: (fecha: string) => `Preus orientatius de ${fecha}, sense enviament.`,
     materialTres: [
